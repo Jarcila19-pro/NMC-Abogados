@@ -26,6 +26,7 @@
   var pendingEvents = [];
   var consentChannel = null;
   var consentStorageReadFailed = false;
+  var panelOpenedByManage = false;
   var registeredTransactions = new Set();
   var consentRecord = available ? readConsentRecord() : null;
   var consentChoice = consentRecord ? consentRecord.choice : null;
@@ -166,6 +167,15 @@
   function setStatus(message) {
     var status = consentStatus();
     if (status) status.textContent = message || "";
+  }
+
+  function focusWithoutScroll(element) {
+    if (!element || typeof element.focus !== "function") return;
+    try {
+      element.focus({ preventScroll: true });
+    } catch (error) {
+      /* Sin soporte de preventScroll se evita mover el foco para no desplazar la página. */
+    }
   }
 
   function consentUpdate(storage) {
@@ -588,6 +598,7 @@
     }
     consentRecord = null;
     consentChoice = message.choice;
+    panelOpenedByManage = false;
     revoke();
     setStatus("");
     updateConsentUi(false);
@@ -657,6 +668,7 @@
     if (!available || !event || event.key !== CONSENT_STORAGE_KEY) return;
     consentRecord = parseConsentRecord(event.newValue);
     consentChoice = consentRecord ? consentRecord.choice : null;
+    panelOpenedByManage = false;
     if (consentChoice === "accepted") init();
     else revoke();
     updateConsentUi(false);
@@ -677,16 +689,26 @@
     }
 
     manageButton.addEventListener("click", function () {
+      panelOpenedByManage = true;
       updateConsentUi(true);
       var firstChoice = panel.querySelector("[data-analytics-choice]");
-      if (firstChoice) firstChoice.focus();
+      if (firstChoice) focusWithoutScroll(firstChoice);
     });
 
     panel.querySelectorAll("[data-analytics-choice]").forEach(function (button) {
       button.addEventListener("click", function () {
+        var restoreManageFocus = panelOpenedByManage;
         setConsent(button.getAttribute("data-analytics-choice"));
-        if (panel.hidden && typeof manageButton.focus === "function") {
-          manageButton.focus();
+        if (panel.hidden) {
+          panelOpenedByManage = false;
+          if (restoreManageFocus) {
+            focusWithoutScroll(manageButton);
+          } else if (
+            global.document.activeElement === button &&
+            typeof button.blur === "function"
+          ) {
+            button.blur();
+          }
         }
       });
     });

@@ -424,21 +424,33 @@
       aria-describedby="analytics-consent-description"
       hidden
     >
-      <div class="analytics-consent-copy">
-        <h2 id="analytics-consent-title">Medición analítica opcional</h2>
-        <p id="analytics-consent-description">
-          Si aceptas, usaremos Google Analytics 4 para medir clics en WhatsApp y consultas
-          confirmadas. Esta decisión es independiente del consentimiento del formulario.
-          No se envían a Google los datos que escribas ni la referencia de tu consulta.
-          Google puede procesar datos técnicos del navegador y de uso. Puedes cambiar tu
-          decisión desde Preferencias de analítica.
-        </p>
-        <a href="#analitica">Conoce más en la política de privacidad</a>
-        <p class="analytics-consent-status" data-analytics-status role="status" aria-live="polite"></p>
-      </div>
-      <div class="analytics-consent-actions">
-        <button type="button" data-analytics-choice="accepted">Aceptar analítica</button>
-        <button type="button" data-analytics-choice="rejected">Rechazar analítica</button>
+      <div class="analytics-consent-inner">
+        <span class="analytics-consent-seal" aria-hidden="true">NMC</span>
+        <div class="analytics-consent-copy">
+          <h2 id="analytics-consent-title">Medición analítica opcional</h2>
+          <div id="analytics-consent-description" class="analytics-consent-text">
+            <p>
+              Si aceptas, usaremos Google Analytics 4 para medir clics en WhatsApp y consultas
+              confirmadas. Esta decisión es independiente del consentimiento del formulario.
+            </p>
+            <p>
+              No se envían a Google los datos que escribas ni la referencia de tu consulta.
+              Google puede procesar datos técnicos del navegador y de uso.
+            </p>
+            <p>Puedes cambiar tu decisión desde Preferencias de analítica.</p>
+          </div>
+          <a class="analytics-consent-link" href="#analitica">
+            <span>Conoce más en la política de privacidad</span>
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 8h10M9 4l4 4-4 4" />
+            </svg>
+          </a>
+          <p class="analytics-consent-status" data-analytics-status role="status" aria-live="polite"></p>
+        </div>
+        <div class="analytics-consent-actions">
+          <button type="button" data-analytics-choice="accepted">Aceptar analítica</button>
+          <button type="button" data-analytics-choice="rejected">Rechazar analítica</button>
+        </div>
       </div>
     </aside>
     <script>
