@@ -12,7 +12,7 @@ responsable, aprobación y validación propios.
 | P1 | Monitoreo de disponibilidad del sitio y del flujo técnico sin escrituras. | Detectar páginas inaccesibles sin crear consultas reales. | Diseñar health-check que no envíe datos personales ni genere filas. |
 | P1 | Controles adicionales contra abuso del endpoint. | Reducir spam y agotamiento de cuotas. | Análisis de amenaza y diseño compatible con un sitio estático; honeypot/cache actuales son best-effort. |
 | P1 | Seguimiento comercial de consulta → contacto → cita. | Medir calidad y mejorar tiempos de respuesta. | Definir responsable, estados, acceso a Sheets y política de conservación. No inferir citas a partir de clics. |
-| P2 | GA4 y conversiones de Google Ads. | Medir resultados de campañas y optimización autorizada. | Aprobación de privacidad/marketing, consentimiento aplicable, taxonomía de eventos, deduplicación y pruebas antes de habilitar. Actualmente apagados. |
+| P2 | Publicar la integración GA4 de eventos aprobados. | Medir clics en WhatsApp y consultas confirmadas. | Aprobación del aviso completada (`NMC-ANALYTICS-NOTICE-2026-11-30.1`); implementación local validada; configuración remota GA4 pendiente de verificación final; publicación de producción pendiente de autorización. No está activo en producción. |
 | P2 | Mejoras de SEO y verificación de Search Console/Bing. | Mejorar indexación y capacidad de diagnóstico. | Confirmar propiedad y valores de verificación en el canal autorizado; revisar textos y datos estructurados con la titular. |
 | P2 | Evolución del formulario y experiencia móvil/accesible. | Reducir abandono y hacer más clara la solicitud. | Validar con usuarios y titular; minimizar campos, no recolectar detalles sensibles ni relato innecesario. |
 

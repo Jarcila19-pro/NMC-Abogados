@@ -24,9 +24,8 @@ window.NMC_CONFIG = {
   },
 
   analytics: {
-    // Requiere autorización técnica y consentimiento de analítica separado.
-    enabled: false,
-    consentGranted: false,
+    // Solo producción; el visitante debe aceptar por separado antes de cargar GA4.
+    available: false,
     ga4MeasurementId: "",
     adsConversionSendTo: "",
     debug: false,

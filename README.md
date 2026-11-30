@@ -26,7 +26,7 @@ Google y cualquier envío real quedan fuera de las pruebas locales.
 |---|---|
 | `index.html`, `privacidad.html`, `404.html` | Páginas del sitio y política publicada. |
 | `css/` | Estilos del sitio y de la política. |
-| `js/` | Configuración segura por defecto, formulario, transporte del registro y analítica desactivada. |
+| `js/` | Configuración segura por defecto, formulario, transporte del registro y analítica opcional con consentimiento independiente. |
 | `integracion/apps-script/Code.gs` | Código de referencia del backend Apps Script; no demuestra qué versión está desplegada. |
 | `scripts/build-public-site.mjs` | Constructor y verificador del allowlist del artefacto público. |
 | `.github/workflows/pages.yml` | Validación de PR y publicación manual desde `main`. |

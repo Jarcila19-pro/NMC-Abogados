@@ -871,6 +871,14 @@
               <path d="M4 12 12 4M5 4h7v7" />
             </svg>
           </a>
+          <button
+            type="button"
+            class="analytics-preferences-link"
+            data-analytics-manage
+            hidden
+          >
+            Preferencias de analítica
+          </button>
         </div>
       </div>
     </footer>
@@ -940,6 +948,31 @@
         <span class="whatsapp-widget-close-icon" aria-hidden="true">&times;</span>
       </button>
     </div>
+    <aside
+      class="analytics-consent-banner"
+      data-analytics-consent
+      data-analytics-notice-version="NMC-ANALYTICS-NOTICE-2026-11-30.1"
+      aria-labelledby="analytics-consent-title"
+      aria-describedby="analytics-consent-description"
+      hidden
+    >
+      <div class="analytics-consent-copy">
+        <h2 id="analytics-consent-title">Medición analítica opcional</h2>
+        <p id="analytics-consent-description">
+          Si aceptas, usaremos Google Analytics 4 para medir clics en WhatsApp y consultas
+          confirmadas. Esta decisión es independiente del consentimiento del formulario.
+          No se envían a Google los datos que escribas ni la referencia de tu consulta.
+          Google puede procesar datos técnicos del navegador y de uso. Puedes cambiar tu
+          decisión desde Preferencias de analítica.
+        </p>
+        <a href="privacidad.html#analitica">Conoce más en la política de privacidad</a>
+        <p class="analytics-consent-status" data-analytics-status role="status" aria-live="polite"></p>
+      </div>
+      <div class="analytics-consent-actions">
+        <button type="button" data-analytics-choice="accepted">Aceptar analítica</button>
+        <button type="button" data-analytics-choice="rejected">Rechazar analítica</button>
+      </div>
+    </aside>
     <!-- Loader script -->
     <script>
       window.addEventListener('load', function() {

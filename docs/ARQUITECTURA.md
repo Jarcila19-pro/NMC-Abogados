@@ -19,11 +19,11 @@ versión desplegada de GitHub Pages, Apps Script o Sheets.
 | `privacidad.html` | Política publicada de tratamiento de datos. Su texto no constituye verificación legal independiente. |
 | `404.html` | Página estática de error. |
 | `css/styles.css`, `css/privacidad.css` | Presentación del sitio y la política. |
-| `js/config.js` | Valores base seguros: endpoint vacío, registro y analítica apagados. |
+| `js/config.js` | Valores base seguros: endpoint vacío, registro y analítica no disponible. |
 | `js/form-core.js` | Saneamiento, validación cliente, firma SHA-256, clave idempotente, payload y enlace genérico de WhatsApp. |
 | `js/registry.js` | POST al Web App, timeout, lectura JSON y validación de respuesta. |
 | `js/main.js` | Interacción de UI, honeypot, consentimiento, reintento y secuencia de registro/WhatsApp. |
-| `js/analytics.js` | Eventos y atribución preparados; las compuertas están apagadas en la configuración base. |
+| `js/analytics.js` | Consentimiento analítico independiente, carga condicional de GA4 y eventos limitados a WhatsApp/consultas confirmadas. |
 | `js/config-qa.local.js` | Configuración local ignorada por Git. `index.html` solo la carga desde localhost con `nmcQa=1`; no copiarla al sitio público. |
 | `integracion/apps-script/Code.gs` | Backend de referencia: validación, bloqueo, idempotencia, escritura y respuesta JSON. |
 | `scripts/build-public-site.mjs` | Crea y verifica el artefacto mediante una lista explícita de archivos. |
@@ -38,7 +38,9 @@ Node.js; no se necesita instalar dependencias npm.
 ## Carga de scripts
 
 En `index.html`, el orden es configuración, posible override local de QA,
-`form-core.js`, `analytics.js`, `registry.js` y `main.js`. El override de QA
+`form-core.js`, `analytics.js`, `registry.js` y `main.js`. `privacidad.html`
+carga su propia configuración y el mismo módulo de analítica para permitir
+gestionar el consentimiento en ambas páginas. El override de QA
 requiere hostname local y el parámetro `nmcQa=1`; la configuración de producción
 no se obtiene de ese archivo. El builder no lo incluye en el artefacto.
 
@@ -115,11 +117,32 @@ real.
 
 ## Analítica y atribución
 
-`js/analytics.js` solo carga Google Analytics cuando están habilitados tanto la
-analítica como su consentimiento y existe un identificador válido. La
-configuración versionada mantiene las compuertas apagadas y el builder exige
-que sigan apagadas en ambos perfiles. Los eventos locales en `dataLayer` no
-demuestran envío a GA4. `whatsapp_click` no equivale a consulta ni cita;
+La configuración fuente y el perfil `safe` mantienen GA4 no disponible y el
+ID vacío. El perfil `production` incorpora el ID autorizado como disponibilidad
+técnica, pero nunca concede consentimiento: `js/analytics.js` solo crea
+`dataLayer`, carga la etiqueta y emite eventos si el visitante ha aceptado
+explícitamente y esa decisión sigue guardada en `localStorage`. El control
+«Preferencias de analítica» permite cambiarla; el rechazo o la revocación
+bloquean los eventos. La decisión analítica es independiente del consentimiento
+obligatorio del formulario.
+
+Los eventos propios son:
+
+- `page_view`: se emite manualmente una sola vez, después de que la etiqueta
+  haya cargado y se compruebe que el consentimiento analítico sigue vigente.
+  `page_location` se limita al origen más `/` y `page_referrer` permanece vacío.
+- `whatsapp_click`: corresponde a un clic válido en un enlace HTTPS de
+  WhatsApp cuyo host es `wa.me`.
+- `consulta_enviada`: se emite únicamente tras la confirmación exitosa del
+  backend, incluida una recuperación confirmada.
+
+Los eventos no incluyen datos personales ni información jurídica. Tampoco se
+envían URL con parámetros, contenido del formulario ni identificadores de
+consulta. Un token opaco local, guardado junto con la clave idempotente y una
+marca de sesión, deduplica la conversión incluso tras recuperación/recarga.
+Los ajustes de medición mejorada de GA4 deben revisarse por separado antes de
+publicar. La implementación local no demuestra que GA4 esté desplegado ni
+recibiendo datos. Un clic en WhatsApp no equivale a consulta ni cita;
 `appointment_confirmed` no está implementado.
 
 ## Artefacto público

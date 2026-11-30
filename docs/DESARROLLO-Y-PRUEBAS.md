@@ -35,16 +35,23 @@ Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object {
 }
 ```
 
-`safe` deja vacío el endpoint y las compuertas de consentimiento/analítica
-apagadas. El artefacto contiene exclusivamente los archivos en
+`safe` deja vacío el endpoint y la analítica no disponible. El perfil
+`production` genera la disponibilidad de GA4 y el ID autorizado, pero no
+preconcede consentimiento; el tag requiere una elección afirmativa persistida
+por cada visitante. El artefacto contiene exclusivamente los archivos en
 `PUBLIC_FILES`; la documentación pública del repositorio no se incluye en
 Pages. El builder no modifica fuentes.
+
+Las pruebas unitarias de analítica usan mocks locales: verifican no carga sin
+consentimiento, rechazo, aceptación/cambio de elección, deduplicación y
+ausencia de datos de consultas en eventos. No contactan Google Analytics.
 
 ## Pruebas de navegador locales (opcionales)
 
 Las pruebas `pruebas/smoke.mjs`, `pruebas/formulario.mjs` y
 `pruebas/visual.mjs` usan Microsoft Edge vía CDP. Sirve un artefacto local
-seguro en vez de apuntar a producción:
+seguro en vez de apuntar a producción. El harness del formulario sustituye la
+emisión de analítica por un mock y usa únicamente endpoints locales:
 
 1. Construye el perfil `safe` en una carpeta temporal nueva.
 2. En la misma terminal donde definiste `$out`, entra a esa carpeta y ejecuta:

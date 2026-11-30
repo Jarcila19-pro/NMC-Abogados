@@ -4419,3 +4419,121 @@ body > footer.site-footer .footer-copy {
     transform: none;
   }
 }
+
+.analytics-preferences-link {
+  padding: 5px 0;
+  border: 0;
+  border-bottom: 1px solid rgba(240, 204, 112, 0.42);
+  background: transparent;
+  color: var(--gx);
+  cursor: pointer;
+  font: 0.72rem "DM Sans", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.analytics-preferences-link:hover,
+.analytics-preferences-link:focus-visible {
+  border-color: var(--gx);
+  color: #fff;
+}
+
+.analytics-preferences-link:focus-visible,
+.analytics-consent-actions button:focus-visible,
+.analytics-consent-copy a:focus-visible {
+  outline: 2px solid var(--gx);
+  outline-offset: 4px;
+}
+
+.analytics-preferences-link[hidden],
+.analytics-consent-banner[hidden] {
+  display: none !important;
+}
+
+.analytics-consent-banner {
+  position: fixed;
+  z-index: 10001;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 20px;
+  width: min(100% - 32px, 68rem);
+  margin: 0 auto;
+  padding: 20px 22px;
+  border: 1px solid rgba(240, 204, 112, 0.5);
+  border-radius: 12px;
+  background: #17140f;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.42);
+  color: #f7f2e8;
+  font-family: "DM Sans", sans-serif;
+}
+
+.analytics-consent-copy h2 {
+  margin: 0 0 7px;
+  color: var(--gx);
+  font: 1rem "Tenor Sans", serif;
+}
+
+.analytics-consent-copy p {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.analytics-consent-copy a {
+  color: var(--gx);
+  font-size: 0.78rem;
+}
+
+.analytics-consent-copy .analytics-consent-status {
+  margin-top: 7px;
+  color: #ffd1c9;
+}
+
+.analytics-consent-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  min-width: 150px;
+}
+
+.analytics-consent-actions button {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--gx);
+  border-radius: 6px;
+  background: var(--gx);
+  color: #17140f;
+  cursor: pointer;
+  font: 500 0.8rem "DM Sans", sans-serif;
+}
+
+.analytics-consent-actions button[data-analytics-choice="rejected"] {
+  background: transparent;
+  color: #f7f2e8;
+}
+
+@media (max-width: 640px) {
+  .analytics-consent-banner {
+    grid-template-columns: 1fr;
+    gap: 13px;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: calc(100% - 16px);
+    max-height: min(70vh, 34rem);
+    overflow-y: auto;
+    padding: 16px;
+  }
+
+  .analytics-consent-actions {
+    flex-direction: row;
+    min-width: 0;
+  }
+
+  .analytics-consent-actions button {
+    flex: 1 1 50%;
+  }
+}

@@ -71,9 +71,11 @@ legales aplicables.
 - Timeout cliente configurado en 12 segundos por defecto, que cubre la espera
   de respuesta y lectura. Un timeout no prueba que el servidor no haya escrito;
   la clave idempotente sirve para consultar de nuevo en el mismo intento.
-- La configuración base y el builder mantienen registro, analítica y
-  atribución desactivados, salvo que un build de producción autorizado pase sus
-  validaciones.
+- La configuración base y el perfil `safe` mantienen registro, analítica y
+  atribución desactivados. El perfil `production` incluye la disponibilidad e
+  ID de GA4, pero el tag permanece bloqueado hasta la aceptación analítica
+  independiente del visitante; la conversión no incluye ID ni datos del
+  formulario. La disponibilidad del código no demuestra publicación.
 
 Las pruebas unitarias que simulan Apps Script no prueban permisos, cuotas,
 redirecciones, CORS, escritura o comportamiento de Google en producción.
@@ -158,6 +160,9 @@ privado aprobado; no registrar PII innecesaria.
    permisos de la hoja, respuesta/cors, cuotas y acceso permitido del Web App.
 3. **Recomendación futura:** valorar controles de abuso adecuados al riesgo y
    alertas operativas antes de captar datos.
-4. **Recomendación futura:** evaluar GA4/Ads solo tras autorización y revisión
-   de privacidad; no transmitir datos de contacto ni tratar clics a WhatsApp
-   como citas.
+4. **Pendiente antes de publicar GA4:** Natalia aprobó el aviso de Analytics
+   `NMC-ANALYTICS-NOTICE-2026-11-30.1` y su formalización técnica está
+   completada. Falta verificar la configuración efectiva de la propiedad
+   (incluida la medición mejorada) y autorizar la publicación. Esto no declara
+   completada la publicación ni constituye una certificación legal externa.
+   No enviar datos de contacto ni tratar clics a WhatsApp como consultas o citas.
