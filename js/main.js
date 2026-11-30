@@ -423,7 +423,7 @@ if (contactForm) {
     if (name && fields[name]) fields[name].focus();
   }
 
-  function readPendingKey(signature) {
+  function readPendingAttempt(signature) {
     let serialized;
     try {
       serialized = sessionStorage.getItem("nmc_idem");
@@ -460,8 +460,20 @@ if (contactForm) {
         pendingError.outcome = "uncertain";
         throw pendingError;
       }
-      pendingRequest = stored;
-      return stored.key;
+      if (
+        typeof stored.analyticsTransactionId !== "string" ||
+        !/^evt-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          stored.analyticsTransactionId,
+        )
+      ) {
+        stored.analyticsTransactionId = core.makeAnalyticsTransactionId();
+      }
+      pendingRequest = {
+        signature,
+        key: stored.key,
+        analyticsTransactionId: stored.analyticsTransactionId,
+      };
+      return pendingRequest;
     }
 
     if (pendingRequest) {
@@ -471,17 +483,25 @@ if (contactForm) {
         pendingError.outcome = "uncertain";
         throw pendingError;
       }
-      return pendingRequest.key;
+      if (!pendingRequest.analyticsTransactionId) {
+        pendingRequest.analyticsTransactionId = core.makeAnalyticsTransactionId();
+      }
+      return pendingRequest;
     }
     return null;
   }
 
-  function savePendingKey(signature, key) {
-    const stored = { sig: signature, key };
+  function savePendingAttempt(signature, key, analyticsTransactionId) {
+    const stored = { sig: signature, key, analyticsTransactionId };
     try {
       sessionStorage.setItem("nmc_idem", JSON.stringify(stored));
       const verified = JSON.parse(sessionStorage.getItem("nmc_idem") || "null");
-      if (!verified || verified.sig !== signature || verified.key !== key) {
+      if (
+        !verified ||
+        verified.sig !== signature ||
+        verified.key !== key ||
+        verified.analyticsTransactionId !== analyticsTransactionId
+      ) {
         throw new Error("No se pudo verificar el estado guardado.");
       }
     } catch (error) {
@@ -489,7 +509,7 @@ if (contactForm) {
       storageError.code = "IDEMPOTENCY_UNAVAILABLE";
       throw storageError;
     }
-    pendingRequest = { signature, key };
+    pendingRequest = { signature, key, analyticsTransactionId };
   }
 
   function clearPendingKey() {
@@ -550,6 +570,7 @@ if (contactForm) {
     submitting = true;
     let recoveryPayload = null;
     let recoveryKey = null;
+    let analyticsTransactionId = null;
 
     formStatus.replaceChildren();
     clearErrors();
@@ -601,9 +622,12 @@ if (contactForm) {
         website: honeypot ? honeypot.value : "",
       };
       const signature = await core.signature(validation.data, requestMeta);
-      const idempotencyKey =
-        readPendingKey(signature) || core.makeIdempotencyKey();
-      savePendingKey(signature, idempotencyKey);
+      const pendingAttempt = readPendingAttempt(signature);
+      const idempotencyKey = pendingAttempt ? pendingAttempt.key : core.makeIdempotencyKey();
+      analyticsTransactionId = pendingAttempt
+        ? pendingAttempt.analyticsTransactionId
+        : core.makeAnalyticsTransactionId();
+      savePendingAttempt(signature, idempotencyKey, analyticsTransactionId);
 
       const payload = core.buildPayload(validation.data, {
         ...requestMeta,
@@ -617,7 +641,7 @@ if (contactForm) {
 
       if (analytics) {
         try {
-          analytics.trackRegistrationConfirmed(core.makeAnalyticsTransactionId());
+          analytics.trackRegistrationConfirmed(analyticsTransactionId, result);
         } catch (error) {
           if (window.console && console.warn) {
             console.warn("[NMC] No se pudo registrar el evento de analítica:", error && error.name);
@@ -652,6 +676,15 @@ if (contactForm) {
         try {
           const recoveryResult = await registry.submit(recoveryPayload);
           const whatsappUrl = core.buildWhatsAppUrl(config.whatsappNumber);
+          if (analytics) {
+            try {
+              analytics.trackRegistrationConfirmed(analyticsTransactionId, recoveryResult);
+            } catch (analyticsError) {
+              if (window.console && console.warn) {
+                console.warn("[NMC] No se pudo registrar el evento de analítica:", analyticsError && analyticsError.name);
+              }
+            }
+          }
           clearPendingKey();
           setStatus(
             `Solicitud registrada. Referencia ${recoveryResult.id}. Puedes continuar por WhatsApp cuando estés listo:`,

@@ -36,6 +36,7 @@ export const PUBLIC_FILES = Object.freeze([
 const SAFE_PROFILE = "safe";
 const PRODUCTION_PROFILE = "production";
 const REQUIRED_CONSENT_VERSION = "NMC-CONSENT-1.0";
+const PRODUCTION_GA4_MEASUREMENT_ID = "G-S7W146Z3B5";
 const JSON_STRING_LITERAL = String.raw`"(?:\\.|[^"\\])*"`;
 
 function assertProfile(profile) {
@@ -188,14 +189,18 @@ export function validateConfigProfile(config, profile = SAFE_PROFILE) {
   );
 
   const analytics = readObjectBody(config, "analytics");
-  assertValue(readBooleanProperty(analytics, "enabled"), false, "analytics.enabled", profile);
   assertValue(
-    readBooleanProperty(analytics, "consentGranted"),
-    false,
-    "analytics.consentGranted",
+    readBooleanProperty(analytics, "available"),
+    profile === PRODUCTION_PROFILE,
+    "analytics.available",
     profile,
   );
-  assertValue(readStringProperty(analytics, "ga4MeasurementId"), "", "ga4MeasurementId", profile);
+  assertValue(
+    readStringProperty(analytics, "ga4MeasurementId"),
+    profile === PRODUCTION_PROFILE ? PRODUCTION_GA4_MEASUREMENT_ID : "",
+    "analytics.ga4MeasurementId",
+    profile,
+  );
   assertValue(readStringProperty(analytics, "adsConversionSendTo"), "", "adsConversionSendTo", profile);
   assertValue(readBooleanProperty(analytics, "debug"), false, "analytics.debug", profile);
   return true;
@@ -218,11 +223,10 @@ export function createProductionConfig(safeConfig, endpoint) {
       enabled: readBooleanProperty(attribution, "enabled"),
     },
     analytics: {
-      enabled: readBooleanProperty(analytics, "enabled"),
-      consentGranted: readBooleanProperty(analytics, "consentGranted"),
-      ga4MeasurementId: readStringProperty(analytics, "ga4MeasurementId"),
+      available: true,
+      ga4MeasurementId: PRODUCTION_GA4_MEASUREMENT_ID,
       adsConversionSendTo: readStringProperty(analytics, "adsConversionSendTo"),
-      debug: readBooleanProperty(analytics, "debug"),
+      debug: false,
     },
   };
   const generated = `window.NMC_CONFIG = ${JSON.stringify(config, null, 2)};\n`;

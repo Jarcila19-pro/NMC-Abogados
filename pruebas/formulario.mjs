@@ -178,7 +178,7 @@ async function statusText() {
 
 async function eventCount(name) {
   return browser.evaluate(
-    `window.dataLayer.filter(event => event.event === ${JSON.stringify(name)}).length`,
+    `window.__analyticsEvents.filter(event => event.event === ${JSON.stringify(name)}).length`,
   );
 }
 
@@ -200,12 +200,19 @@ async function prepare(pageConfig) {
     window.__opened = null;
     window.__openedCount = 0;
     window.__warnings = [];
+    window.__analyticsEvents = [];
     console.warn = (...args) => window.__warnings.push(args.map(String).join(" "));
     window.open = () => {
       window.__openedCount++;
       return null;
     };
     Object.assign(window.NMC_CONFIG, { consentApproved: true, allowLocalRegistry: true }, ${JSON.stringify(pageConfig)});
+    window.NMCAnalytics.trackRegistrationConfirmed = (eventId, result) => {
+      if (!result || result.ok !== true || !/^NMC-[A-F0-9]{32}$/.test(result.id)) return false;
+      if (window.__analyticsEvents.some(event => event.id === eventId)) return false;
+      window.__analyticsEvents.push({ event: "consulta_enviada", id: eventId });
+      return true;
+    };
   })()`);
 }
 
@@ -308,7 +315,7 @@ try {
   const whatsappText = successLink ? new URL(successLink.href).searchParams.get("text") : "";
   check("WhatsApp prellena solo el saludo genérico", whatsappText === "Hola, quisiera solicitar información.");
   check("WhatsApp no prellena datos personales ni el relato", !/QA Ficticia|2025550100|qa@example\.test|RELATO LEGAL PRIVADO|NMC-00000000000000000000000000000001/.test(successLink.href));
-  check("El registro confirmado emite una sola consulta registrada", await eventCount("consulta_registrada") === 1);
+  check("El registro confirmado emite una sola consulta enviada", await eventCount("consulta_enviada") === 1);
   check("El botón vuelve a estar disponible", (await browser.evaluate(`!document.querySelector(".cf-btn").disabled`)));
   const submittedPayload = receivedPayloads.find((entry) => entry.url === "/ok")?.payload;
   check("No hay textarea libre y el payload contiene el área sin mensaje", !!submittedPayload && !Object.hasOwn(submittedPayload, "mensaje") && submittedPayload.servicio === "Civil" && submittedPayload.website === "" && submittedPayload.consentimiento === true && !(await browser.evaluate("!!document.querySelector('#cf-mensaje')")));
@@ -348,7 +355,7 @@ try {
   await browser.evaluate(`document.querySelector(".cf-btn").click()`);
   const rejected = await waitForStatus("El registro no aceptó");
   check("Un rechazo explícito no se presenta como resultado incierto", rejected.includes("El registro no aceptó") && !(await browser.evaluate("!!document.querySelector('#cf-form-status a')")));
-  check("Un rechazo no emite consulta registrada", await eventCount("consulta_registrada") === 0);
+  check("Un rechazo no emite consulta enviada", await eventCount("consulta_enviada") === 0);
 
   // 7. HTTP no exitoso se trata como resultado indeterminado.
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/error`, registryTimeoutMs: 2000 });
@@ -356,7 +363,7 @@ try {
   await browser.evaluate(`document.querySelector(".cf-btn").click()`);
   const httpError = await waitForStatus("No pudimos verificar el registro");
   check("El error HTTP ejecuta una recuperación y no afirma éxito", httpError.includes("no confirmamos el registro") && !(await browser.evaluate("!!document.querySelector('#cf-form-status a')")));
-  check("El error HTTP no emite consulta registrada", await eventCount("consulta_registrada") === 0);
+  check("El error HTTP no emite consulta enviada", await eventCount("consulta_enviada") === 0);
 
   // 8. Respuesta no JSON e ID inválido no confirman ni ofrecen WhatsApp.
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/garbage`, registryTimeoutMs: 2000 });
@@ -364,7 +371,7 @@ try {
   await browser.evaluate(`document.querySelector(".cf-btn").click()`);
   const garbage = await waitForStatus("No pudimos verificar el registro");
   check("Una respuesta no JSON queda indeterminada tras una recuperación", garbage.includes("no confirmamos el registro") && !(await browser.evaluate("!!document.querySelector('#cf-form-status a')")));
-  check("Una respuesta ilegible no emite consulta registrada", await eventCount("consulta_registrada") === 0);
+  check("Una respuesta ilegible no emite consulta enviada", await eventCount("consulta_enviada") === 0);
 
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/badid` });
   await fill();
@@ -380,7 +387,7 @@ try {
   const timeoutWarnings = await browser.evaluate("window.__warnings.join(' | ')");
   check("El timeout conserva un estado honesto tras una recuperación", timeout.includes("no confirmamos el registro") && timeoutWarnings.includes("TIMEOUT"), `${timeout} | ${timeoutWarnings}`);
   check("El timeout conserva los datos", (await browser.evaluate(`document.querySelector("#cf-nombre").value`)) === "QA Ficticia");
-  check("El timeout no emite consulta registrada", await eventCount("consulta_registrada") === 0);
+  check("El timeout no emite consulta enviada", await eventCount("consulta_enviada") === 0);
 
   // 10. Se sigue el redirect y se valida el JSON final legible.
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/redirect-ok`, registryTimeoutMs: 2000 });
@@ -402,6 +409,7 @@ try {
   check("El redirect ilegible activa una recuperación automática limitada", redirectVerification.includes("Verificando") && redirectRequests.length === 2 && redirectRequests[0].payload.claveIdempotencia === redirectRequests[1].payload.claveIdempotencia);
   check("El navegador bloquea la lectura del redirect sin CORS", failedRequests.some((request) => request.includes(`${REDIRECT}/deny`) && request.includes("ERR_FAILED")));
   check("La recuperación confirma el registro existente sin duplicar", retryRedirect.includes("NMC-00000000000000000000000000000008") && redirectedRecords.size === 1 && postRequests === beforeRedirectCommit + 2);
+  check("La recuperación confirmada emite una sola consulta enviada", await eventCount("consulta_enviada") === 1);
   const redirectPending = pendingStorage ? JSON.parse(pendingStorage) : null;
   check("El sessionStorage real conserva firma y clave sin datos personales durante recuperación", !!redirectPending && redirectPending.key === redirectRequests[0]?.payload.claveIdempotencia && redirectPending.sig.startsWith("sha256-") && !/QA Ficticia|2025550100|qa@example\.test|RELATO LEGAL PRIVADO/.test(pendingStorage));
   check("La recuperación confirmada limpia la clave pendiente", (await browser.evaluate("sessionStorage.getItem('nmc_idem')")) === null);
@@ -416,7 +424,7 @@ try {
   const honeypot = await waitForStatus("No se pudo procesar");
   check("El honeypot descarta el envío", honeypot.includes("No se pudo procesar"));
   check("El honeypot no abre WhatsApp", (await browser.evaluate("window.__openedCount")) === 0);
-  check("El honeypot no emite consulta registrada", await eventCount("consulta_registrada") === 0);
+  check("El honeypot no emite consulta enviada", await eventCount("consulta_enviada") === 0);
 
   // 13. El payload y WhatsApp no contienen relato ni datos personales.
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/duplicate`, registryTimeoutMs: 2000 });
@@ -448,6 +456,7 @@ try {
   check("El sessionStorage real guarda firma y clave sin datos personales ni texto libre", !!retryPending && retryPending.key === firstRetryKey && retryPending.sig.startsWith("sha256-") && !/QA Ficticia|2025550100|qa@example\.test|RELATO LEGAL PRIVADO/.test(retryPendingStorage));
   check("La clave se limpia después de confirmar la recuperación", (await browser.evaluate("sessionStorage.getItem('nmc_idem')")) === null);
   check("WhatsApp se ofrece solo después de resolver el registro", retrySuccess.includes("NMC-00000000000000000000000000000003") && !!(await browser.evaluate("!!document.querySelector('#cf-form-status a')")) && (await browser.evaluate("window.__openedCount")) === 0);
+  check("La recuperación automática emite una sola consulta enviada", await eventCount("consulta_enviada") === 1);
 
   // 14.1. Si la recuperación también falla, no se muestra éxito falso.
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/retry-fail`, registryTimeoutMs: 2000 });
@@ -456,6 +465,7 @@ try {
   const recoveryFailure = await waitForStatus("No pudimos verificar el registro");
   check("La recuperación fallida muestra un estado honesto", recoveryFailure.includes("no confirmamos el registro"));
   check("La recuperación fallida no ofrece WhatsApp", !(await browser.evaluate("!!document.querySelector('#cf-form-status a')")) && (await browser.evaluate("window.__openedCount")) === 0);
+  check("La recuperación fallida no emite consulta enviada", await eventCount("consulta_enviada") === 0);
   check("La recuperación fallida usa exactamente un intento adicional", retryFailPayloads.length === 2 && retryFailPayloads[0].claveIdempotencia === retryFailPayloads[1].claveIdempotencia);
   check("La recuperación conserva el payload completo sin cambios", JSON.stringify(retryFailPayloads[0]) === JSON.stringify(retryFailPayloads[1]));
   const failedRecoveryStorage = await browser.evaluate("sessionStorage.getItem('nmc_idem')");

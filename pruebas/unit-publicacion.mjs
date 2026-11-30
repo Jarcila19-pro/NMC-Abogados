@@ -164,8 +164,7 @@ test("el verificador impide publicar si se activa alguna compuerta externa", asy
       config.replace('consentApproved: false', 'consentApproved: true'),
       config.replace('consentVersion: ""', 'consentVersion: "aprobada-v1"'),
       config.replace(/(attribution:\s*\{[\s\S]*?enabled:\s*)false/, "$1true"),
-      config.replace(/(analytics:\s*\{[\s\S]*?enabled:\s*)false/, "$1true"),
-      config.replace('consentGranted: false', 'consentGranted: true'),
+      config.replace(/(analytics:\s*\{[\s\S]*?available:\s*)false/, "$1true"),
       config.replace('ga4MeasurementId: ""', 'ga4MeasurementId: "G-ABCD123456"'),
       config.replace('adsConversionSendTo: ""', 'adsConversionSendTo: "AW-123/abc"'),
       config.replace('debug: false', 'debug: true'),
@@ -211,6 +210,9 @@ test("la configuración productiva válida se genera solo en memoria para la pru
   assert.match(productionConfig, /"registryEndpoint": "https:\/\/script\.google\.com\/macros\/s\/TEST_DEPLOYMENT_ID\/exec"/);
   assert.match(productionConfig, /"consentApproved": true/);
   assert.match(productionConfig, /"consentVersion": "NMC-CONSENT-1\.0"/);
+  assert.match(productionConfig, /"available": true/);
+  assert.match(productionConfig, /"ga4MeasurementId": "G-S7W146Z3B5"/);
+  assert.doesNotMatch(productionConfig, /"consentGranted": true/);
   assert.doesNotMatch(
     createProductionConfig(`${SAFE_CONFIG}\nwindow.NMC_CONFIG.localSecret = "must-not-ship";`, TEST_ENDPOINT),
     /must-not-ship/,
@@ -228,9 +230,8 @@ test("el perfil productivo rechaza cualquier puerta adicional o consentimiento d
     productionConfig.replace('"consentVersion": "NMC-CONSENT-1.0"', '"consentVersion": "NMC-CONSENT-0.9"'),
     productionConfig.replace('"allowLocalRegistry": false', '"allowLocalRegistry": true'),
     productionConfig.replace(/("attribution":\s*\{[\s\S]*?"enabled":\s*)false/, "$1true"),
-    productionConfig.replace(/("analytics":\s*\{[\s\S]*?"enabled":\s*)false/, "$1true"),
-    productionConfig.replace('"consentGranted": false', '"consentGranted": true'),
-    productionConfig.replace('"ga4MeasurementId": ""', '"ga4MeasurementId": "G-ABCD123456"'),
+    productionConfig.replace('"available": true', '"available": false'),
+    productionConfig.replace('"ga4MeasurementId": "G-S7W146Z3B5"', '"ga4MeasurementId": "G-ABCD123456"'),
     productionConfig.replace('"adsConversionSendTo": ""', '"adsConversionSendTo": "AW-123/abc"'),
     productionConfig.replace('"debug": false', '"debug": true'),
   ];
