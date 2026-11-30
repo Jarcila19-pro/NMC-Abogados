@@ -78,7 +78,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main' &&
-       inputs.confirm_publication
+       inputs.confirm_publication &&
+       inputs.profile == 'production'
     needs: build
     runs-on: ubuntu-latest
     permissions:
