@@ -51,13 +51,17 @@ function createAnalytics(config, options = {}) {
     choice,
     hidden: false,
     handlers: {},
+    focusCalls: [],
     addEventListener(name, callback) {
       this.handlers[name] = callback;
     },
     getAttribute(name) {
       return name === "data-analytics-choice" ? this.choice : null;
     },
-    focus() {},
+    focus(options) {
+      this.focusCalls.push(Boolean(options && options.preventScroll));
+    },
+    blur() {},
   }));
   const status = { textContent: "" };
   const panel = {
@@ -68,15 +72,21 @@ function createAnalytics(config, options = {}) {
         ? CONSENT_NOTICE_VERSION
         : options.noticeVersion;
     },
-    querySelector: (selector) =>
-      selector === "[data-analytics-status]" ? status : null,
+    querySelector: (selector) => {
+      if (selector === "[data-analytics-status]") return status;
+      if (selector === "[data-analytics-choice]") return choiceButtons[0];
+      return null;
+    },
     querySelectorAll: (selector) =>
       selector === "[data-analytics-choice]" ? choiceButtons : [],
   };
   const manageButton = {
     hidden: true,
     handlers: {},
-    focus() {},
+    focusCalls: [],
+    focus(options) {
+      this.focusCalls.push(Boolean(options && options.preventScroll));
+    },
     addEventListener(name, callback) {
       this.handlers[name] = callback;
     },
@@ -88,7 +98,10 @@ function createAnalytics(config, options = {}) {
     Set,
     Date,
     encodeURIComponent,
-    navigator: { doNotTrack: "0", msDoNotTrack: "0" },
+    navigator: {
+      doNotTrack: options.doNotTrack || "0",
+      msDoNotTrack: options.msDoNotTrack || "0",
+    },
     location: {
       href: "https://nmcabogada.com/",
       origin: "https://nmcabogada.com",
@@ -251,6 +264,27 @@ test("sin consentimiento GA4 no carga ni encola eventos; rechazar lo mantiene de
   assert.equal(sandbox.dataLayer, undefined);
 });
 
+test("la señal DNT mantiene GA4 desactivado aun después de aceptar", () => {
+  const { sandbox, appendedScripts, localStored } = createAnalytics(productionAnalytics(), {
+    doNotTrack: "1",
+  });
+
+  assert.equal(sandbox.NMCAnalytics.setConsent("accepted"), true);
+  assert.equal(JSON.parse(localStored.get(CONSENT_KEY)).choice, "accepted");
+  assert.equal(appendedScripts.length, 0);
+  assert.equal(sandbox.dataLayer, undefined);
+  assert.equal(sandbox.NMCAnalytics.isEnabled(), false);
+  assert.equal(sandbox.NMCAnalytics.init(), false);
+  assert.equal(
+    sandbox.NMCAnalytics.trackRegistrationConfirmed(TRANSACTION_ID, {
+      ok: true,
+      id: REGISTRATION_ID,
+    }),
+    false,
+  );
+  assert.equal(pageViewEvents(sandbox).length, 0);
+});
+
 test("aceptar carga una sola etiqueta con ubicación saneada y permite revocar o volver a aceptar", () => {
   const { sandbox, appendedScripts, localStored, panel, manageButton, choiceButtons } =
     createAnalytics(productionAnalytics(), {
@@ -291,6 +325,19 @@ test("aceptar carga una sola etiqueta con ubicación saneada y permite revocar o
     calls(sandbox).filter((call) => call[0] === "consent" && call[1] === "update").length,
     2,
   );
+});
+
+test("aceptar o rechazar cierra el aviso sin desplazar el foco al pie de página", () => {
+  const { choiceButtons, manageButton } = createAnalytics(productionAnalytics());
+
+  choiceButtons.find((button) => button.choice === "accepted").handlers.click();
+  assert.equal(manageButton.focusCalls.length, 0);
+
+  manageButton.handlers.click();
+  assert.deepEqual(choiceButtons[0].focusCalls, [true]);
+
+  choiceButtons.find((button) => button.choice === "rejected").handlers.click();
+  assert.deepEqual(manageButton.focusCalls, [true]);
 });
 
 test("page_view se emite una vez tras cargar el tag y usa ubicación saneada sin referrer", () => {
