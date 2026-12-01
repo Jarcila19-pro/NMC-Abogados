@@ -24,11 +24,11 @@ Archivo: `.github/workflows/pages.yml`.
    recibe `NMC_REGISTRY_ENDPOINT` desde la variable de repositorio
    `NMC_PRODUCTION_REGISTRY_ENDPOINT`; el builder valida el formato HTTPS de
    `/exec`, el consentimiento requerido y las compuertas apagadas.
-4. **El job `deploy` solo comprueba que sea `workflow_dispatch`, que la rama
-   sea `main` y que `confirm_publication=true`; no comprueba el perfil. Por
-   tanto, ejecutar manualmente `safe` con confirmación también publica el
-   artefacto seguro.** No usar esa opción como una validación de build sin
-   publicación.
+4. En un `workflow_dispatch` confirmado, ambos perfiles pueden construir y
+   subir un artefacto al run. **El job `deploy` solo se ejecuta cuando además
+   se selecciona `profile=production`**; seleccionar `safe` no publica el
+   sitio. El `deploy` requiere `workflow_dispatch`, rama `main`,
+   `confirm_publication=true` y perfil `production`.
 5. La publicación usa `actions/configure-pages`, `actions/upload-pages-artifact`
    y `actions/deploy-pages`. Un push o un PR no publica por sí solo.
 
