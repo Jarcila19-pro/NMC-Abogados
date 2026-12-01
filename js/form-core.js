@@ -13,6 +13,20 @@
     emailMax: 120,
   };
   var SERVICIOS = ["Familia", "Civil", "Comercial", "Laboral", "No especificado"];
+  var AREA_PARAMS = Object.freeze({
+    familia: "Familia",
+    civil: "Civil",
+    comercial: "Comercial",
+    laboral: "Laboral",
+  });
+  var ATTRIBUTION_VALUE_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+  var GCLID_PATTERN = /^[A-Za-z0-9_-]+$/;
+  var ATTRIBUTION_LIMITS = Object.freeze({
+    source: 80,
+    medium: 80,
+    campaign: 120,
+    gclid: 200,
+  });
 
   function stripControl(value) {
     return String(value == null ? "" : value)
@@ -92,16 +106,52 @@
     };
   }
 
-  function normalizeAttribution(utm) {
-    var source = String((utm && utm.source) || "").trim().toLowerCase();
-    var medium = String((utm && utm.medium) || "").trim().toLowerCase();
-    var campaign = String((utm && utm.campaign) || "").trim().toLowerCase();
-    return source === "google" && medium === "cpc" && campaign === "search"
-      ? { source: source, medium: medium, campaign: campaign }
-      : {};
+  function areaFromParam(value) {
+    var key = String(value || "")
+      .trim()
+      .toLowerCase();
+    return Object.prototype.hasOwnProperty.call(AREA_PARAMS, key)
+      ? AREA_PARAMS[key]
+      : "";
   }
 
-  async function signature(values, meta) {
+  function normalizedUtmValue(value, max) {
+    var text = String(value || "")
+      .trim()
+      .toLowerCase();
+    return text && text.length <= max && ATTRIBUTION_VALUE_PATTERN.test(text)
+      ? text
+      : "";
+  }
+
+  function normalizedGclid(value) {
+    var text = String(value || "").trim();
+    return text &&
+      text.length <= ATTRIBUTION_LIMITS.gclid &&
+      GCLID_PATTERN.test(text)
+      ? text
+      : "";
+  }
+
+  function normalizeAttribution(utm) {
+    var source = normalizedUtmValue(utm && utm.source, ATTRIBUTION_LIMITS.source);
+    var medium = normalizedUtmValue(utm && utm.medium, ATTRIBUTION_LIMITS.medium);
+    var campaign = normalizedUtmValue(
+      utm && utm.campaign,
+      ATTRIBUTION_LIMITS.campaign,
+    );
+    var gclid = normalizedGclid(utm && utm.gclid);
+    var normalized = {};
+    if (source && medium && campaign) {
+      normalized.source = source;
+      normalized.medium = medium;
+      normalized.campaign = campaign;
+    }
+    if (gclid) normalized.gclid = gclid;
+    return normalized;
+  }
+
+  async function signature(values) {
     var source = values || {};
     var data = sanitize({
       nombre: source.nombre,
@@ -110,19 +160,12 @@
       servicio: source.servicio,
       consentimiento: source.consentimiento,
     });
-    var extra = meta || {};
-    var attribution = normalizeAttribution(extra.utm);
     var text = JSON.stringify([
       data.nombre,
       phoneDigits(data.telefono),
       data.email,
       data.servicio,
       data.consentimiento,
-      String(extra.consentVersion || "").trim(),
-      attribution.source || "",
-      attribution.medium || "",
-      attribution.campaign || "",
-      String(extra.website || "").slice(0, 200),
     ]);
 
     if (
@@ -206,7 +249,7 @@
     var data = sanitize(values);
     var extra = meta || {};
     var attribution = normalizeAttribution(extra.utm);
-    return {
+    var payload = {
       nombre: data.nombre,
       telefono: data.telefono,
       email: data.email,
@@ -219,6 +262,10 @@
       website: String(extra.website || "").slice(0, 200),
       claveIdempotencia: String(extra.key || ""),
     };
+    /* El gclid solo viaja cuando existe y es válido; el backend actual lo
+       ignora, pero el contrato queda preparado para una migración revisada. */
+    if (attribution.gclid) payload.gclid = attribution.gclid;
+    return payload;
   }
 
   global.NMCFormCore = {
@@ -233,5 +280,6 @@
     buildWhatsAppText: buildWhatsAppText,
     buildWhatsAppUrl: buildWhatsAppUrl,
     buildPayload: buildPayload,
+    areaFromParam: areaFromParam,
   };
 })(typeof window !== "undefined" ? window : globalThis);

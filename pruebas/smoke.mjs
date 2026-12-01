@@ -73,8 +73,13 @@ try {
     return b["@graph"].some((n) => n["@type"] === "Attorney");
   })()`)));
 
-  check("CTA de navegación apunta al formulario", (await browser.evaluate("document.querySelector('.nav-cta').getAttribute('href')")) === "#cf-whatsapp-form");
+  check("CTA de navegación apunta a la sección de contacto", (await browser.evaluate("document.querySelector('.nav-cta').getAttribute('href')")) === "#contact");
   check("El destino del CTA existe", (await browser.evaluate("!!document.querySelector('#cf-whatsapp-form')")));
+  check("CTA principal del hero apunta a contacto", (await browser.evaluate("document.querySelector('.hero-cta-primary').getAttribute('href')")) === "#contact");
+  check("Las rutas de Familia y Laboral apuntan al formulario", (await browser.evaluate(`(() => {
+    const links = [...document.querySelectorAll('.svc-card-cta')].map((link) => link.getAttribute('href'));
+    return links.includes('?area=familia#contact') && links.includes('?area=laboral#contact');
+  })()`)));
   check("El enlace de salto apunta a main", (await browser.evaluate("document.querySelector('.skip-link').getAttribute('href')")) === "#contenido");
   check("El logo carga desde WebP", (await browser.evaluate("document.querySelector('.nav-logo img').currentSrc")).endsWith(".webp"));
   check("La imagen principal carga", (await browser.evaluate("document.querySelector('.hero-right img').naturalWidth")) > 0);
@@ -157,6 +162,59 @@ try {
     };
   })()`);
   check("El Hero móvil llena el ancho sin bordes", mobileHero.fillsFrame && mobileHero.imageFillsPicture && mobileHero.aspectRatio && mobileHero.objectFit === "cover", JSON.stringify(mobileHero));
+
+  await browser.goto(`${BASE}?area=familia#contact`);
+  await settle();
+  const familyEntry = await browser.evaluate(`(() => {
+    const note = document.querySelector('#cf-form-area');
+    return {
+      value: document.querySelector('#cf-servicio').value,
+      note: note.textContent.trim(),
+      hidden: note.hidden,
+      area: document.querySelector('#contact').dataset.area,
+    };
+  })()`);
+  check(
+    "La entrada ?area=familia preselecciona Familia y la identifica",
+    familyEntry.value === "Familia" &&
+      !familyEntry.hidden &&
+      familyEntry.note.includes("Familia") &&
+      familyEntry.area === "familia",
+    JSON.stringify(familyEntry),
+  );
+
+  await browser.goto(`${BASE}?area=laboral#contact`);
+  await settle();
+  const laborEntry = await browser.evaluate(`(() => {
+    const note = document.querySelector('#cf-form-area');
+    return {
+      value: document.querySelector('#cf-servicio').value,
+      note: note.textContent.trim(),
+      hidden: note.hidden,
+      area: document.querySelector('#contact').dataset.area,
+    };
+  })()`);
+  check(
+    "La entrada ?area=laboral preselecciona Laboral y la identifica",
+    laborEntry.value === "Laboral" &&
+      !laborEntry.hidden &&
+      laborEntry.note.includes("Laboral") &&
+      laborEntry.area === "laboral",
+    JSON.stringify(laborEntry),
+  );
+
+  await browser.goto(`${BASE}?area=penal#contact`);
+  await settle();
+  const invalidArea = await browser.evaluate(`(() => ({
+    value: document.querySelector('#cf-servicio').value,
+    hidden: document.querySelector('#cf-form-area').hidden,
+    area: document.querySelector('#contact').dataset.area || "",
+  }))()`);
+  check(
+    "Un área no permitida no preselecciona ni inventa medición",
+    invalidArea.value === "" && invalidArea.hidden && invalidArea.area === "",
+    JSON.stringify(invalidArea),
+  );
 
   check("Sin excepciones de JavaScript", consoleErrors.length === 0, consoleErrors.join(" | "));
   check("Sin recursos 404", failedRequests.length === 0, failedRequests.join(" | "));

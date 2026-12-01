@@ -30,11 +30,15 @@
   var registeredTransactions = new Set();
   var consentRecord = available ? readConsentRecord() : null;
   var consentChoice = consentRecord ? consentRecord.choice : null;
-  var ALLOWED_ATTRIBUTION = Object.freeze({
-    source: "google",
-    medium: "cpc",
-    campaign: "search",
+  var ATTRIBUTION_VALUE_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+  var GCLID_PATTERN = /^[A-Za-z0-9_-]+$/;
+  var ATTRIBUTION_LIMITS = Object.freeze({
+    source: 80,
+    medium: 80,
+    campaign: 120,
+    gclid: 200,
   });
+  var PAGE_AREA_PATTERN = /^(familia|laboral|civil|comercial)$/;
   var TRANSACTION_ID_PATTERN =
     /^evt-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   var REGISTRATION_ID_PATTERN = /^NMC-[A-F0-9]{32}$/;
@@ -88,15 +92,82 @@
     return values.length === 1 ? values[0] : "";
   }
 
+  function normalizedUtmValue(value, max) {
+    var text = String(value || "")
+      .trim()
+      .toLowerCase();
+    return text && text.length <= max && ATTRIBUTION_VALUE_PATTERN.test(text)
+      ? text
+      : "";
+  }
+
+  function normalizedGclid(value) {
+    var text = String(value || "").trim();
+    return text &&
+      text.length <= ATTRIBUTION_LIMITS.gclid &&
+      GCLID_PATTERN.test(text)
+      ? text
+      : "";
+  }
+
   function normalizeAttribution(values) {
+    var source = normalizedUtmValue(values && values.source, ATTRIBUTION_LIMITS.source);
+    var medium = normalizedUtmValue(values && values.medium, ATTRIBUTION_LIMITS.medium);
+    var campaign = normalizedUtmValue(
+      values && values.campaign,
+      ATTRIBUTION_LIMITS.campaign,
+    );
+    var gclid = normalizedGclid(values && values.gclid);
+    var completeUtm = Boolean(source && medium && campaign);
     var normalized = {};
-    Object.keys(ALLOWED_ATTRIBUTION).forEach(function (key) {
-      var value = String((values && values[key]) || "")
-        .trim()
-        .toLowerCase();
-      if (value === ALLOWED_ATTRIBUTION[key]) normalized[key] = value;
+
+    if (completeUtm) {
+      normalized.source = source;
+      normalized.medium = medium;
+      normalized.campaign = campaign;
+    }
+    if (gclid) normalized.gclid = gclid;
+    return Object.keys(normalized).length > 0 ? normalized : null;
+  }
+
+  function safePageParameter(name) {
+    var params = new URLSearchParams(global.location.search);
+    var value = singleParam(params, name).trim();
+    if (!value) return "";
+    if (name === "area") {
+      var area = value.toLowerCase();
+      return PAGE_AREA_PATTERN.test(area) ? area : "";
+    }
+    if (name === "gclid") return normalizedGclid(value);
+    if (name === "utm_source") {
+      return normalizedUtmValue(value, ATTRIBUTION_LIMITS.source);
+    }
+    if (name === "utm_medium") {
+      return normalizedUtmValue(value, ATTRIBUTION_LIMITS.medium);
+    }
+    if (name === "utm_campaign") {
+      return normalizedUtmValue(value, ATTRIBUTION_LIMITS.campaign);
+    }
+    return "";
+  }
+
+  function sanitizePageLocation() {
+    var pathname = String(global.location.pathname || "/");
+    if (pathname.charAt(0) !== "/") pathname = "/" + pathname;
+    var keys = ["area"];
+    if (attributionEnabled) {
+      keys.push("utm_source", "utm_medium", "utm_campaign", "gclid");
+    }
+    var safeParams = [];
+    keys.forEach(function (key) {
+      var value = safePageParameter(key);
+      if (value) safeParams.push(key + "=" + encodeURIComponent(value));
     });
-    return Object.keys(normalized).length === 3 ? normalized : null;
+    return (
+      String(global.location.origin || "") +
+      pathname +
+      (safeParams.length > 0 ? "?" + safeParams.join("&") : "")
+    );
   }
 
   function clearStoredUtm() {
@@ -108,40 +179,56 @@
   }
 
   function readUtmFromUrl() {
-    var params = new URLSearchParams(global.location.search);
-    var trackingParams = [
-      "utm_source",
-      "utm_medium",
-      "utm_campaign",
-      "utm_term",
-      "utm_content",
-      "gclid",
-    ];
-    var hasTrackingParam = trackingParams.some(function (key) {
-      return params.has(key);
-    });
-
-    if (!attributionEnabled) {
+    /*
+     * La atribución de campaña es una medición analítica. Solo se persiste
+     * cuando existe disponibilidad técnica, consentimiento analítico vigente y
+     * una URL con parámetros admitidos. Nunca se guardan valores libres ni
+     * términos de búsqueda que puedan revelar datos sensibles.
+     */
+    if (
+      !attributionEnabled ||
+      !available ||
+      !ANALYTICS_NOTICE_VERSION ||
+      consentChoice !== "accepted" ||
+      doNotTrack()
+    ) {
       clearStoredUtm();
       return;
     }
+
+    var params = new URLSearchParams(global.location.search);
+    var trackingParams = ["utm_source", "utm_medium", "utm_campaign", "gclid"];
+    var hasTrackingParam = trackingParams.some(function (key) {
+      return params.has(key);
+    });
     if (!hasTrackingParam) return;
 
-    var allowed = normalizeAttribution({
+    var attribution = normalizeAttribution({
       source: singleParam(params, "utm_source"),
       medium: singleParam(params, "utm_medium"),
       campaign: singleParam(params, "utm_campaign"),
+      gclid: singleParam(params, "gclid"),
     });
     try {
-      if (allowed) global.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(allowed));
-      else clearStoredUtm();
+      if (attribution) {
+        global.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(attribution));
+      } else {
+        clearStoredUtm();
+      }
     } catch (error) {
       /* almacenamiento no disponible */
     }
   }
 
   function getUtm() {
-    if (!attributionEnabled) return {};
+    if (
+      !attributionEnabled ||
+      !available ||
+      consentChoice !== "accepted" ||
+      doNotTrack()
+    ) {
+      return {};
+    }
     var stored = {};
     try {
       stored = JSON.parse(global.sessionStorage.getItem(UTM_STORAGE_KEY) || "{}") || {};
@@ -209,6 +296,42 @@
     }
   }
 
+  function registrationStorageKey(registrationId) {
+    return "nmc_analytics_reg_" + registrationId;
+  }
+
+  function hasSentRegistration(registrationId) {
+    try {
+      return (
+        global.sessionStorage.getItem(registrationStorageKey(registrationId)) === "1"
+      );
+    } catch (error) {
+      if (global.console && global.console.warn) {
+        global.console.warn(
+          "[NMC] No se pudo comprobar la deduplicación por referencia:",
+          error && error.name,
+        );
+      }
+      return true;
+    }
+  }
+
+  function markSentRegistration(registrationId) {
+    if (!registrationId) return false;
+    try {
+      global.sessionStorage.setItem(registrationStorageKey(registrationId), "1");
+      return true;
+    } catch (error) {
+      if (global.console && global.console.warn) {
+        global.console.warn(
+          "[NMC] No se pudo guardar la deduplicación por referencia:",
+          error && error.name,
+        );
+      }
+      return false;
+    }
+  }
+
   function discardPendingEvents() {
     pendingEvents.forEach(function (event) {
       removePendingTransaction(event.transactionId);
@@ -226,6 +349,7 @@
       try {
         global.gtag("event", event.name);
         if (event.transactionId) markRegisteredTransaction(event.transactionId);
+        if (event.registrationId) markSentRegistration(event.registrationId);
         pendingEvents.shift();
         persistPendingEvents();
         if (config.debug && global.console) {
@@ -255,7 +379,7 @@
     pageViewSent = true;
     try {
       global.gtag("event", "page_view", {
-        page_location: global.location.origin + "/",
+        page_location: sanitizePageLocation(),
         page_referrer: "",
       });
       return true;
@@ -334,6 +458,9 @@
     ) {
       return false;
     }
+    /* La aceptación puede ocurrir después de cargar la página: se vuelve a
+       leer la URL para conservar la campaña dentro de la misma sesión. */
+    readUtmFromUrl();
     if (started && tagState === "loaded") {
       sendPageViewOnce();
       flushPendingEvents();
@@ -361,7 +488,7 @@
         global.gtag("config", id, {
           allow_google_signals: false,
           allow_ad_personalization_signals: false,
-          page_location: global.location.origin + "/",
+          page_location: sanitizePageLocation(),
           page_referrer: "",
           send_page_view: false,
         });
@@ -393,6 +520,7 @@
 
   function revoke() {
     started = false;
+    clearStoredUtm();
     discardPendingEvents();
     if (configuredId) {
       try {
@@ -403,7 +531,7 @@
     }
   }
 
-  function emit(name, transactionId) {
+  function emit(name, transactionId, registrationId) {
     if (
       !available ||
       consentChoice !== "accepted" ||
@@ -411,7 +539,11 @@
     ) {
       return false;
     }
-    pendingEvents.push({ name: name, transactionId: transactionId || null });
+    pendingEvents.push({
+      name: name,
+      transactionId: transactionId || null,
+      registrationId: registrationId || null,
+    });
     persistPendingEvents();
     if (tagState === "idle") init();
     if (started) flushPendingEvents();
@@ -455,6 +587,7 @@
               return {
                 name: event.name,
                 transactionId: event.transactionId,
+                registrationId: event.registrationId,
                 noticeVersion: ANALYTICS_NOTICE_VERSION,
               };
             }),
@@ -495,6 +628,11 @@
         ) {
           return false;
         }
+        var registrationId =
+          typeof event.registrationId === "string" &&
+          REGISTRATION_ID_PATTERN.test(event.registrationId)
+            ? event.registrationId
+            : "";
         try {
           if (
             global.sessionStorage.getItem(
@@ -503,6 +641,7 @@
           ) {
             return false;
           }
+          if (registrationId && hasSentRegistration(registrationId)) return false;
         } catch (error) {
           if (global.console && global.console.warn) {
             global.console.warn("[NMC] No se pudo comprobar una conversión pendiente:", error && error.name);
@@ -510,6 +649,7 @@
         }
         restoredTransactions.add(event.transactionId);
         registeredTransactions.add(event.transactionId);
+        event.registrationId = registrationId || null;
         return true;
       });
       persistPendingEvents();
@@ -546,20 +686,25 @@
 
   function trackRegistrationConfirmed(transactionId, result) {
     var id = String(transactionId || "");
+    var registrationId =
+      result && typeof result.id === "string" ? result.id.trim() : "";
     if (
       !available ||
       !result ||
       result.ok !== true ||
-      typeof result.id !== "string" ||
-      !REGISTRATION_ID_PATTERN.test(result.id) ||
+      !REGISTRATION_ID_PATTERN.test(registrationId) ||
       !TRANSACTION_ID_PATTERN.test(id) ||
       consentChoice !== "accepted" ||
-      hasRegisteredTransaction(id)
+      hasRegisteredTransaction(id) ||
+      hasSentRegistration(registrationId) ||
+      pendingEvents.some(function (event) {
+        return event.registrationId === registrationId;
+      })
     ) {
       return false;
     }
     registeredTransactions.add(id);
-    if (!emit("consulta_enviada", id)) {
+    if (!emit("consulta_enviada", id, registrationId)) {
       registeredTransactions.delete(id);
       return false;
     }

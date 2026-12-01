@@ -105,8 +105,9 @@ function createAnalytics(config, options = {}) {
     location: {
       href: "https://nmcabogada.com/",
       origin: "https://nmcabogada.com",
-      pathname: "/",
+      pathname: options.pathname || "/",
       search: options.search || "",
+      hash: options.hash || "",
     },
     localStorage: {
       getItem: (key) => {
@@ -750,47 +751,99 @@ test("el perfil sin disponibilidad ignora consentimiento almacenado", () => {
   assert.equal(panel.hidden, true);
 });
 
-test("UTM guarda únicamente la combinación permitida y descarta gclid", () => {
-  const { sandbox, sessionStored } = createAnalytics(
-    { available: false },
-    {
-      attributionEnabled: true,
-      search:
-        "?utm_source=%20Google%20&utm_medium=CPC&utm_campaign=Search&utm_term=divorcio&gclid=qa-test",
-    },
-  );
+test("UTM y gclid válidos se guardan solo con consentimiento analítico aceptado", () => {
+  const { sandbox, sessionStored } = createAnalytics(productionAnalytics(), {
+    attributionEnabled: true,
+    localStored: [[CONSENT_KEY, storedConsent("accepted")]],
+    search:
+      "?utm_source=%20Google%20&utm_medium=CPC&utm_campaign=Search_Familia&utm_term=divorcio&gclid=Qa-Test_01",
+  });
 
-  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), {
+  const expected = {
     source: "google",
     medium: "cpc",
-    campaign: "search",
-  });
-  assert.deepEqual(JSON.parse(sessionStored.get("nmc_utm")), {
-    source: "google",
-    medium: "cpc",
-    campaign: "search",
-  });
+    campaign: "search_familia",
+    gclid: "Qa-Test_01",
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), expected);
+  assert.deepEqual(JSON.parse(sessionStored.get("nmc_utm")), expected);
 });
 
 test("UTM vacíos, inesperados, duplicados o personales se descartan", () => {
   const queries = [
-    "",
-    "?utm_source=google&utm_medium=cpc",
-    "?utm_source=google&utm_medium=cpc&utm_campaign=search_familia",
-    "?utm_source=qa%40example.test&utm_medium=cpc&utm_campaign=search",
-    "?utm_source=google&utm_source=google&utm_medium=cpc&utm_campaign=search",
-    "?gclid=opaque-id&utm_term=consulta%20de%20divorcio",
-    `?utm_source=${"x".repeat(300)}&utm_medium=cpc&utm_campaign=search`,
+    ["", {}],
+    ["?utm_source=google&utm_medium=cpc", {}],
+    ["?utm_source=qa%40example.test&utm_medium=cpc&utm_campaign=search", {}],
+    ["?utm_source=google&utm_source=google&utm_medium=cpc&utm_campaign=search", {}],
+    ["?gclid=opaque-id&utm_term=consulta%20de%20divorcio", { gclid: "opaque-id" }],
+    ["?gclid=bad.id", {}],
+    [`?utm_source=${"x".repeat(300)}&utm_medium=cpc&utm_campaign=search`, {}],
   ];
 
-  for (const search of queries) {
-    const { sandbox, sessionStored } = createAnalytics(
-      { available: false },
-      { attributionEnabled: true, search },
+  for (const [search, expected] of queries) {
+    const { sandbox, sessionStored } = createAnalytics(productionAnalytics(), {
+      attributionEnabled: true,
+      localStored: [[CONSENT_KEY, storedConsent("accepted")]],
+      search,
+    });
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())),
+      expected,
+      search,
     );
-    assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), {}, search);
-    assert.equal(sessionStored.has("nmc_utm"), false, search);
+    if (Object.keys(expected).length === 0) {
+      assert.equal(sessionStored.has("nmc_utm"), false, search);
+    }
   }
+});
+
+test("sin consentimiento aceptado no se captura UTM ni gclid", () => {
+  for (const localStored of [
+    [],
+    [[CONSENT_KEY, storedConsent("rejected")]],
+  ]) {
+    const { sandbox, sessionStored } = createAnalytics(productionAnalytics(), {
+      attributionEnabled: true,
+      localStored,
+      search: "?utm_source=google&utm_medium=cpc&utm_campaign=search&gclid=qa-test",
+    });
+    assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), {});
+    assert.equal(sessionStored.has("nmc_utm"), false);
+  }
+});
+
+test("aceptar después de cargar la página conserva la campaña de la URL", () => {
+  const { sandbox, sessionStored, choiceButtons } = createAnalytics(
+    productionAnalytics(),
+    {
+      attributionEnabled: true,
+      search: "?utm_source=google&utm_medium=cpc&utm_campaign=familia&gclid=qa-test",
+    },
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), {});
+  choiceButtons.find((button) => button.choice === "accepted").handlers.click();
+  const expected = {
+    source: "google",
+    medium: "cpc",
+    campaign: "familia",
+    gclid: "qa-test",
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), expected);
+  assert.deepEqual(JSON.parse(sessionStored.get("nmc_utm")), expected);
+});
+
+test("revocar el consentimiento borra la atribución guardada", () => {
+  const { sandbox, sessionStored } = createAnalytics(productionAnalytics(), {
+    attributionEnabled: true,
+    localStored: [[CONSENT_KEY, storedConsent("accepted")]],
+    search: "?utm_source=google&utm_medium=cpc&utm_campaign=search&gclid=qa-test",
+  });
+
+  assert.ok(sessionStored.has("nmc_utm"));
+  assert.equal(sandbox.NMCAnalytics.setConsent("rejected"), true);
+  assert.equal(sessionStored.has("nmc_utm"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), {});
 });
 
 test("la atribución desactivada borra valores previamente guardados", () => {
@@ -803,4 +856,74 @@ test("la atribución desactivada borra valores previamente guardados", () => {
   );
   assert.equal(sessionStored.has("nmc_utm"), false);
   assert.deepEqual(JSON.parse(JSON.stringify(sandbox.NMCAnalytics.getUtm())), {});
+});
+
+test("page_location usa la URL real solo con parámetros admitidos", () => {
+  const search =
+    "?area=familia&utm_source=google&utm_medium=cpc&utm_campaign=search_familia&gclid=Qa-Test&email=qa%40example.test&token=private-value";
+  const analytics = createAnalytics(productionAnalytics(), {
+    attributionEnabled: true,
+    localStored: [[CONSENT_KEY, storedConsent("accepted")]],
+    search,
+    pathname: "/consultas/familia",
+    hash: "#contact?email=fragment-private",
+  });
+  fireTag(analytics);
+  const expected =
+    "https://nmcabogada.com/consultas/familia?area=familia&utm_source=google&utm_medium=cpc&utm_campaign=search_familia&gclid=Qa-Test";
+  const configCall = calls(analytics.sandbox).find((call) => call[0] === "config");
+  assert.equal(configCall[2].page_location, expected);
+  const [pageView] = pageViewEvents(analytics.sandbox);
+  assert.equal(pageView[2].page_location, expected);
+  assert.equal(pageView[2].page_referrer, "");
+  assert.doesNotMatch(
+    JSON.stringify(calls(analytics.sandbox)),
+    /qa@example\.test|private-value|fragment-private|#contact/,
+  );
+});
+
+test("page_location conserva la ruta de Familia o Laboral para medición específica", () => {
+  for (const [area, pathname] of [
+    ["familia", "/servicios/familia"],
+    ["laboral", "/servicios/laboral"],
+  ]) {
+    const analytics = createAnalytics(productionAnalytics(), {
+      localStored: [[CONSENT_KEY, storedConsent("accepted")]],
+      pathname,
+      search: `?area=${area}&email=private%40example.test`,
+      hash: "#contact",
+    });
+    fireTag(analytics);
+    const [pageView] = pageViewEvents(analytics.sandbox);
+    assert.equal(
+      pageView[2].page_location,
+      `https://nmcabogada.com${pathname}?area=${area}`,
+    );
+    assert.equal(pageView[2].page_referrer, "");
+  }
+});
+
+test("una misma referencia de registro no duplica consulta_enviada", () => {
+  const analytics = createAnalytics(productionAnalytics(), {
+    localStored: [[CONSENT_KEY, storedConsent("accepted")]],
+  });
+  fireTag(analytics);
+  const firstTransaction = "evt-123e4567-e89b-42d3-a456-426614174001";
+  const secondTransaction = "evt-123e4567-e89b-42d3-a456-426614174002";
+
+  assert.equal(
+    analytics.sandbox.NMCAnalytics.trackRegistrationConfirmed(firstTransaction, {
+      ok: true,
+      id: REGISTRATION_ID,
+    }),
+    true,
+  );
+  assert.equal(
+    analytics.sandbox.NMCAnalytics.trackRegistrationConfirmed(secondTransaction, {
+      ok: true,
+      id: REGISTRATION_ID,
+    }),
+    false,
+  );
+  assert.equal(eventNames(analytics.sandbox).filter((name) => name === "consulta_enviada").length, 1);
 });

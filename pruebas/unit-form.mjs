@@ -133,8 +133,14 @@ test("huella SHA-256 identifica los datos enviados y excluye el mensaje libre", 
   assert.equal(a, await core.signature({ ...base, mensaje: "RELATO LEGAL PRIVADO" }, meta));
   assert.notEqual(a, await core.signature({ ...base, telefono: "3001112233" }, meta));
   assert.notEqual(a, await core.signature({ ...base, servicio: "Familia" }, meta));
-  assert.notEqual(a, await core.signature(base, { ...meta, consentVersion: "v2" }));
-  assert.notEqual(a, await core.signature(base, { ...meta, utm: {} }));
+  assert.equal(
+    a,
+    await core.signature(base, {
+      consentVersion: "v2",
+      utm: { source: "bing", medium: "organic", campaign: "other", gclid: "Changed_01" },
+      website: "changed.example",
+    }),
+  );
   assert.match(a, /^sha256-[a-f0-9]{64}$/);
   assert.ok(!a.includes("Ana") && !a.includes("2025550100") && !a.includes("asesoría"));
 });
@@ -206,10 +212,11 @@ test("el payload omite cualquier mensaje libre y conserva solo atribución opera
   assert.equal(payload.utmSource, "google");
   assert.equal(payload.utmMedium, "cpc");
   assert.equal(payload.utmCampaign, "search");
+  assert.equal(payload.gclid, "abc");
   assert.equal(payload.claveIdempotencia, "nmc-1");
   assert.equal(payload.website, "");
   assert.ok(!Object.hasOwn(payload, "mensaje"), "el mensaje libre no debe registrarse");
-  for (const key of ["pagina", "idioma", "gclid", "referrer", "utmTerm", "utmContent", "timestamp", "telefonoDigitos"]) {
+  for (const key of ["pagina", "idioma", "referrer", "utmTerm", "utmContent", "timestamp", "telefonoDigitos"]) {
     assert.ok(!Object.hasOwn(payload, key), `${key} no debe transmitirse al registro`);
   }
 });
@@ -220,12 +227,65 @@ test("el payload neutraliza atribución inesperada, maliciosa o vacía", () => {
     { source: "google", medium: "cpc", campaign: "" },
     { source: "qa@example.test", medium: "cpc", campaign: "search" },
     { source: "google", medium: "cpc", campaign: "=IMPORTXML()" },
-    { source: "google", medium: "display", campaign: "search" },
+    { source: "x".repeat(300), medium: "cpc", campaign: "search" },
   ]) {
     const payload = core.buildPayload(base, { utm });
     assert.equal(payload.utmSource, "");
     assert.equal(payload.utmMedium, "");
     assert.equal(payload.utmCampaign, "");
+    assert.equal(Object.hasOwn(payload, "gclid"), false);
+  }
+});
+
+test("un gclid inválido se descarta sin perder la UTM válida", () => {
+  const payload = core.buildPayload(base, {
+    utm: { source: "google", medium: "cpc", campaign: "search", gclid: "bad.id" },
+  });
+  assert.equal(payload.utmSource, "google");
+  assert.equal(payload.utmMedium, "cpc");
+  assert.equal(payload.utmCampaign, "search");
+  assert.equal(Object.hasOwn(payload, "gclid"), false);
+});
+
+test("gclid válido sin UTM completa se conserva como atribución de anuncios", () => {
+  const payload = core.buildPayload(base, { utm: { gclid: "Qa-Test_01" } });
+  assert.equal(payload.utmSource, "");
+  assert.equal(payload.gclid, "Qa-Test_01");
+});
+
+test("las rutas ?area= se traducen al contrato de áreas sin duplicar formularios", () => {
+  assert.equal(core.areaFromParam("familia"), "Familia");
+  assert.equal(core.areaFromParam(" laboral "), "Laboral");
+  assert.equal(core.areaFromParam("civil"), "Civil");
+  assert.equal(core.areaFromParam("comercial"), "Comercial");
+  for (const value of ["", "penal", "familia, laboral", null, undefined]) {
+    assert.equal(core.areaFromParam(value), "");
+  }
+});
+
+test("el patrón HTML del teléfono exige entre 7 y 15 dígitos", () => {
+  const html = readFileSync("index.html", "utf8");
+  const match = html.match(/id="cf-telefono"[^>]*pattern="([^"]+)"/);
+  assert.ok(match, "debe existir el patrón del teléfono");
+  const pattern = new RegExp(`^(?:${match[1]})$`);
+  assert.doesNotThrow(() => new RegExp(match[1], "v"), "el patrón debe ser válido en motores HTML modernos");
+  for (const valid of [
+    "1234567",
+    "123456789012345",
+    "+57 314 615 3979",
+    "314.615.3979",
+    "314 615 3979",
+  ]) {
+    assert.ok(pattern.test(valid), `debe aceptar ${valid}`);
+  }
+  for (const invalid of [
+    "123456",
+    "1234567890123456",
+    "abcdefg",
+    "+ 3146153979",
+    "314 615 3979 x",
+  ]) {
+    assert.ok(!pattern.test(invalid), `debe rechazar ${invalid}`);
   }
 });
 

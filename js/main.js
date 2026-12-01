@@ -389,6 +389,23 @@ if (contactForm) {
   let submitting = false;
   let pendingRequest = null;
 
+  /* Rutas de entrada ?area=familia|laboral: una sola página, un solo
+     formulario y una sola integración. El área se preselecciona y queda
+     identificada en el formulario y en la medición de page_location. */
+  const requestedArea = core.areaFromParam(
+    new URLSearchParams(window.location.search).get("area"),
+  );
+  if (requestedArea) {
+    fields.servicio.value = requestedArea;
+    const areaNote = contactForm.querySelector("#cf-form-area");
+    if (areaNote) {
+      areaNote.textContent = `Área de interés: ${fields.servicio.options[fields.servicio.selectedIndex].textContent.trim()}`;
+      areaNote.hidden = false;
+    }
+    const contactSection = document.getElementById("contact");
+    if (contactSection) contactSection.dataset.area = requestedArea.toLowerCase();
+  }
+
   function setStatus(message, link) {
     formStatus.replaceChildren(document.createTextNode(message));
     if (link) {
@@ -400,6 +417,17 @@ if (contactForm) {
       formStatus.append(document.createTextNode(" "), anchor);
     }
     formStatus.focus();
+  }
+
+  function setPendingRecoveryStatus(message) {
+    setStatus(
+      message ||
+        "Hay un intento anterior sin confirmar con otros datos. Para evitar duplicados, vuelve a ingresar exactamente los datos del intento anterior y reintenta. Si no los recuerdas, contáctanos por WhatsApp antes de enviar otra solicitud.",
+      {
+        url: core.buildWhatsAppUrl(config.whatsappNumber),
+        label: "Contactarnos por WhatsApp",
+      },
+    );
   }
 
   function clearErrors() {
@@ -423,6 +451,15 @@ if (contactForm) {
     if (name && fields[name]) fields[name].focus();
   }
 
+  function pendingMismatchError(message) {
+    const pendingError = new Error(
+      message || "Hay un intento anterior sin confirmar con otros datos.",
+    );
+    pendingError.code = "PENDING_REQUEST";
+    pendingError.outcome = "uncertain";
+    return pendingError;
+  }
+
   function readPendingAttempt(signature) {
     let serialized;
     try {
@@ -438,10 +475,11 @@ if (contactForm) {
       try {
         stored = JSON.parse(serialized);
       } catch (error) {
-        const storageError = new Error("El estado de reintento guardado no es válido.");
-        storageError.code = "PENDING_REQUEST";
-        storageError.outcome = "uncertain";
-        throw storageError;
+        /* No se puede asumir que un estado corrupto nunca llegó al backend:
+           exige una decisión explícita antes de crear una clave nueva. */
+        throw pendingMismatchError(
+          "Hay un intento anterior sin confirmar cuyo estado no se puede verificar. Para evitar duplicados, restaura los mismos datos o contáctanos por WhatsApp antes de enviar otra solicitud.",
+        );
       }
       if (
         !stored ||
@@ -449,17 +487,11 @@ if (contactForm) {
         typeof stored.key !== "string" ||
         !stored.key
       ) {
-        const storageError = new Error("El estado de reintento guardado no es válido.");
-        storageError.code = "PENDING_REQUEST";
-        storageError.outcome = "uncertain";
-        throw storageError;
+        throw pendingMismatchError(
+          "Hay un intento anterior sin confirmar cuyo estado está incompleto. Para evitar duplicados, restaura los mismos datos o contáctanos por WhatsApp antes de enviar otra solicitud.",
+        );
       }
-      if (stored.sig !== signature) {
-        const pendingError = new Error("Restaura los datos del intento pendiente antes de reintentar.");
-        pendingError.code = "PENDING_REQUEST";
-        pendingError.outcome = "uncertain";
-        throw pendingError;
-      }
+      if (stored.sig !== signature) throw pendingMismatchError();
       if (
         typeof stored.analyticsTransactionId !== "string" ||
         !/^evt-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -472,17 +504,15 @@ if (contactForm) {
         signature,
         key: stored.key,
         analyticsTransactionId: stored.analyticsTransactionId,
+        createdAt: Number.isFinite(Number(stored.createdAt))
+          ? Number(stored.createdAt)
+          : Date.now(),
       };
       return pendingRequest;
     }
 
     if (pendingRequest) {
-      if (pendingRequest.signature !== signature) {
-        const pendingError = new Error("Restaura los datos del intento pendiente antes de reintentar.");
-        pendingError.code = "PENDING_REQUEST";
-        pendingError.outcome = "uncertain";
-        throw pendingError;
-      }
+      if (pendingRequest.signature !== signature) throw pendingMismatchError();
       if (!pendingRequest.analyticsTransactionId) {
         pendingRequest.analyticsTransactionId = core.makeAnalyticsTransactionId();
       }
@@ -492,7 +522,12 @@ if (contactForm) {
   }
 
   function savePendingAttempt(signature, key, analyticsTransactionId) {
-    const stored = { sig: signature, key, analyticsTransactionId };
+    const stored = {
+      sig: signature,
+      key,
+      analyticsTransactionId,
+      createdAt: Date.now(),
+    };
     try {
       sessionStorage.setItem("nmc_idem", JSON.stringify(stored));
       const verified = JSON.parse(sessionStorage.getItem("nmc_idem") || "null");
@@ -500,7 +535,8 @@ if (contactForm) {
         !verified ||
         verified.sig !== signature ||
         verified.key !== key ||
-        verified.analyticsTransactionId !== analyticsTransactionId
+        verified.analyticsTransactionId !== analyticsTransactionId ||
+        verified.createdAt !== stored.createdAt
       ) {
         throw new Error("No se pudo verificar el estado guardado.");
       }
@@ -509,14 +545,19 @@ if (contactForm) {
       storageError.code = "IDEMPOTENCY_UNAVAILABLE";
       throw storageError;
     }
-    pendingRequest = { signature, key, analyticsTransactionId };
+    pendingRequest = {
+      signature,
+      key,
+      analyticsTransactionId,
+      createdAt: stored.createdAt,
+    };
   }
 
   function clearPendingKey() {
     pendingRequest = null;
     try {
       sessionStorage.removeItem("nmc_idem");
-      return true;
+      return sessionStorage.getItem("nmc_idem") === null;
     } catch (error) {
       if (window.console && console.warn) {
         console.warn("[NMC] No se pudo limpiar la clave confirmada:", error && error.name);
@@ -529,7 +570,7 @@ if (contactForm) {
     const code = error && error.code ? error.code : "UNKNOWN";
     if (error && error.outcome === "uncertain") {
       if (code === "PENDING_REQUEST") {
-        return "Hay una solicitud pendiente de confirmación. Restaura los mismos datos y reintenta para evitar duplicados.";
+        return "Hay un intento anterior sin confirmar. Restaura los mismos datos para reintentarlo con la misma clave o contáctanos por WhatsApp antes de enviar otra solicitud.";
       }
       return "No pudimos confirmar el resultado. Conservamos este intento; puedes reintentar sin cambiar los datos.";
     }
@@ -665,6 +706,11 @@ if (contactForm) {
           console.warn("[NMC] Registro no confirmado:", error && error.code);
         }
         setStatus(errorMessage(error));
+      } else if (error && error.code === "PENDING_REQUEST") {
+        if (window.console && console.warn) {
+          console.warn("[NMC] Intento pendiente con datos distintos:", error.code);
+        }
+        setPendingRecoveryStatus(error.message);
       } else if (
         error &&
         error.outcome === "uncertain" &&

@@ -56,6 +56,7 @@ function localTarget(page, value) {
     return null;
   }
   if (url.startsWith("#")) return { page, fragment: url.slice(1) };
+  if (url.startsWith("?")) return { page, fragment: url.split("#")[1] || "" };
   const pathname = url.split(/[?#]/, 1)[0];
   if (!pathname) return { page, fragment: url.slice(1) };
   const relative = pathname === "/"

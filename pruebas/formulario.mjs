@@ -20,6 +20,8 @@ const retryPayloads = [];
 const retryFailPayloads = [];
 const redirectedRecords = new Map();
 const retryRecords = new Map();
+const stalePayloads = [];
+const staleRecords = new Map();
 let areaSubmissionCount = 0;
 let retryCount = 0;
 let postRequests = 0;
@@ -127,6 +129,21 @@ const server = createServer(async (req, res) => {
   if (req.url === "/retry-fail") {
     retryFailPayloads.push(payload);
     return json(200, { ok: false, code: "SERVER_ERROR" });
+  }
+  if (req.url === "/stale") {
+    stalePayloads.push(payload);
+    const key = payload && payload.claveIdempotencia;
+    if (!staleRecords.has(key)) {
+      staleRecords.set(
+        key,
+        `NMC-${String(staleRecords.size + 10).padStart(32, "0")}`,
+      );
+    }
+    return json(200, {
+      ok: true,
+      id: staleRecords.get(key),
+      duplicado: stalePayloads.filter((entry) => entry.claveIdempotencia === key).length > 1,
+    });
   }
   if (req.url === "/wait") {
     setTimeout(() => json(200, { ok: true, id: "NMC-00000000000000000000000000000005" }), 700);
@@ -320,6 +337,22 @@ try {
   const submittedPayload = receivedPayloads.find((entry) => entry.url === "/ok")?.payload;
   check("No hay textarea libre y el payload contiene el área sin mensaje", !!submittedPayload && !Object.hasOwn(submittedPayload, "mensaje") && submittedPayload.servicio === "Civil" && submittedPayload.website === "" && submittedPayload.consentimiento === true && !(await browser.evaluate("!!document.querySelector('#cf-mensaje')")));
 
+  // 3.1 La atribución permitida acompaña el registro sin añadir campos ajenos.
+  await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/ok`, registryTimeoutMs: 2000 });
+  await browser.evaluate(`window.NMCAnalytics.getUtm = () => ({
+    source: "google",
+    medium: "cpc",
+    campaign: "search_familia",
+    gclid: "Qa-Test_01",
+  })`);
+  await fill();
+  const attributionStart = receivedPayloads.filter((entry) => entry.url === "/ok").length;
+  await browser.evaluate(`document.querySelector(".cf-btn").click()`);
+  await waitForStatus("Solicitud registrada");
+  const attributionPayload = receivedPayloads.filter((entry) => entry.url === "/ok").slice(attributionStart)[0]?.payload;
+  check("El payload de registro incluye solo UTM saneadas y gclid permitido", attributionPayload?.utmSource === "google" && attributionPayload?.utmMedium === "cpc" && attributionPayload?.utmCampaign === "search_familia" && attributionPayload?.gclid === "Qa-Test_01");
+  check("La atribución no añade parámetros de página, referrer ni relato", !!attributionPayload && !["pagina", "referrer", "utmTerm", "utmContent", "mensaje"].some((key) => Object.hasOwn(attributionPayload, key)));
+
   // 4. Las cinco áreas viajan como valores compatibles con el backend.
   for (const servicio of ["Familia", "Civil", "Comercial", "Laboral", "No especificado"]) {
     await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/areas` });
@@ -471,6 +504,73 @@ try {
   const failedRecoveryStorage = await browser.evaluate("sessionStorage.getItem('nmc_idem')");
   const failedRecoveryKey = failedRecoveryStorage ? JSON.parse(failedRecoveryStorage) : null;
   check("La recuperación fallida conserva su clave real en sessionStorage", !!failedRecoveryKey && failedRecoveryKey.key === retryFailPayloads[0]?.claveIdempotencia && failedRecoveryKey.sig.startsWith("sha256-"));
+
+  // 14.2. Un intento antiguo mantiene su clave; datos distintos se bloquean
+  // hasta que la persona restaure el intento.
+  await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/stale`, registryTimeoutMs: 2000 });
+  await fill();
+  const staleKey = await browser.evaluate(`(async () => {
+    const signature = await NMCFormCore.signature({
+      nombre: "QA Ficticia",
+      telefono: "2025550100",
+      email: "qa@example.test",
+      servicio: "Civil",
+      consentimiento: true,
+    }, {
+      consentVersion: "prueba-v1",
+      utm: NMCAnalytics.getUtm(),
+      website: "",
+    });
+    const attempt = {
+      sig: signature,
+      key: "nmc-0000000000000000-abcdefgh",
+      analyticsTransactionId: "evt-123e4567-e89b-42d3-a456-426614174000",
+      createdAt: Date.now() - 48 * 60 * 60 * 1000,
+    };
+    sessionStorage.setItem("nmc_idem", JSON.stringify(attempt));
+    return attempt.key;
+  })()`);
+  const staleStart = stalePayloads.length;
+  await browser.evaluate(`document.querySelector(".cf-btn").click()`);
+  const staleSuccess = await waitForStatus("Solicitud registrada");
+  const staleSubmitted = stalePayloads.slice(staleStart);
+  check("Un intento de más de 24 horas se recupera con su clave original", staleSuccess.includes("Solicitud registrada") && staleSubmitted.length === 1 && staleSubmitted[0].claveIdempotencia === staleKey);
+  check("La recuperación de un intento antiguo confirma una sola fila idempotente", staleRecords.size === 1 && (await browser.evaluate("sessionStorage.getItem('nmc_idem')")) === null);
+
+  await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/stale`, registryTimeoutMs: 2000 });
+  await fill();
+  const staleRecordCountBeforeMismatch = staleRecords.size;
+  await browser.evaluate(`(async () => {
+    const signature = await NMCFormCore.signature({
+      nombre: "QA Ficticia",
+      telefono: "2025550100",
+      email: "qa@example.test",
+      servicio: "Civil",
+      consentimiento: true,
+    });
+    sessionStorage.setItem("nmc_idem", JSON.stringify({
+      sig: signature,
+      key: "nmc-0000000000000000-ijklmnop",
+      analyticsTransactionId: "evt-123e4567-e89b-42d3-a456-426614174001",
+      createdAt: Date.now() - 48 * 60 * 60 * 1000,
+    }));
+    document.querySelector("#cf-email").value = "different@example.test";
+  })()`);
+  const mismatchedStart = stalePayloads.length;
+  await browser.evaluate(`document.querySelector(".cf-btn").click()`);
+  const mismatchText = await waitForStatus("intento anterior sin confirmar");
+  const mismatchAction = await browser.evaluate(`(() => ({
+    action: !!document.querySelector("#cf-form-status .cf-status-action"),
+    helpLink: document.querySelector("#cf-form-status a")?.href || "",
+    requests: ${stalePayloads.length},
+  }))()`);
+  check("Datos distintos no generan otro registro y conservan la clave pendiente", mismatchText.includes("otros datos") && !mismatchAction.action && mismatchAction.helpLink.startsWith("https://wa.me/573146153979?") && stalePayloads.length === mismatchedStart);
+  check("El contacto de ayuda usa un saludo genérico sin PII", new URL(mismatchAction.helpLink).searchParams.get("text") === "Hola, quisiera solicitar información.");
+  await fill();
+  await browser.evaluate(`document.querySelector(".cf-btn").click()`);
+  const afterRestore = await waitForStatus("Solicitud registrada");
+  check("Restaurar los datos recupera el registro con la clave original", afterRestore.includes("Solicitud registrada") && stalePayloads.length === mismatchedStart + 1 && stalePayloads.at(-1)?.claveIdempotencia === "nmc-0000000000000000-ijklmnop");
+  check("La recuperación conserva una sola fila idempotente", staleRecords.size === staleRecordCountBeforeMismatch + 1);
 
   // 15. Una consulta nueva confirmada utiliza una clave distinta.
   await prepare({ consentVersion: "prueba-v1", registryEndpoint: `${MOCK}/ok`, registryTimeoutMs: 2000 });
