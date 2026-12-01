@@ -147,18 +147,20 @@ Los eventos propios son:
 Los eventos no incluyen datos personales, información jurídica ni
 identificadores de consulta. La atribución de campaña (`utm_*` y `gclid`) solo
 se guarda en `sessionStorage` cuando existe disponibilidad técnica,
-`attribution.enabled` y consentimiento analítico vigente; al rechazar o revocar
-se borra. El formulario transmite `utmSource`, `utmMedium`, `utmCampaign` y,
-cuando existe, `gclid`; el backend de referencia solo persiste la combinación
-fija `google/cpc/search` en `Fuente` y no almacena `gclid`; por tanto, no hay
-atribución de clic de Ads persistida en el backend ni medición server-side de
-conversiones. Un token opaco local, guardado junto con la clave idempotente y
-una marca de sesión, deduplica la conversión incluso tras recuperación/recarga;
-también se deduplica por la referencia `NMC-…` confirmada. Los ajustes de
-medición mejorada de GA4 deben revisarse por separado antes de publicar. La
-implementación local no demuestra que GA4 esté desplegado ni recibiendo datos.
-Un clic en WhatsApp no equivale a consulta ni cita; `appointment_confirmed` no
-está implementado.
+`attribution.enabled`, consentimiento analítico vigente y DNT inactivo; al
+rechazar o revocar se borra. El payload del registro transmite UTM saneadas
+(`utmSource`, `utmMedium`, `utmCampaign`) cuando conforman una atribución válida;
+no incluye `gclid`. GCLID solo puede formar parte de la captura analítica cuando
+se cumplen esas compuertas; no se envía al registro ni el backend de referencia
+la persiste en Sheets. El backend solo persiste la combinación fija
+`google/cpc/search` en `Fuente`; por tanto, no hay atribución de clic de Ads
+persistida en el backend ni medición server-side de conversiones. Un token
+opaco local, guardado junto con la clave idempotente y una marca de sesión,
+deduplica la conversión incluso tras recuperación/recarga; también se deduplica
+por la referencia `NMC-…` confirmada. Los ajustes de medición mejorada de GA4
+deben revisarse por separado antes de publicar. La implementación local no
+demuestra que GA4 esté desplegado ni recibiendo datos. Un clic en WhatsApp no
+equivale a consulta ni cita; `appointment_confirmed` no está implementado.
 
 La configuración base y el perfil `safe` no habilitan endpoint de registro,
 disponibilidad de GA4 ni atribución. Por tanto, un artefacto creado con esos
@@ -167,10 +169,9 @@ Con perfil productivo, el evento importado en Google Ads solo podría medirse
 después de una confirmación real del backend y consentimiento analítico; esta
 implementación no añade una etiqueta directa de Ads. No se verificaron los
 ajustes externos de GA4/Ads. Activar el perfil productivo requiere aprobación y
-verificación operativa independiente.
-El payload incluye `gclid` solo si el consentimiento analítico vigente y la
-opción de atribución permiten capturarlo, pero el backend de referencia no lo
-persiste ni lo relaciona con `Fuente`.
+verificación operativa independiente. El builder actual mantiene
+`attribution.enabled=false` también en el perfil productivo, por lo que la
+captura analítica de UTM/GCLID permanece deshabilitada con ese perfil.
 
 La huella local de idempotencia se calcula solo con los datos normalizados de
 la consulta; UTM/GCLID y otros metadatos variables no cambian la clave de un

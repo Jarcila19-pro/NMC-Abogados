@@ -35,11 +35,15 @@ contra acceso local no autorizado.
 correo, área y casilla de consentimiento. No contiene un campo de relato. El
 payload de referencia no incluye historia libre; el backend local escribe los
 campos de contacto, área, estado, fuente fija opcional, clave de idempotencia y
-versión del consentimiento. La atribución de campaña solo se captura con
-consentimiento analítico vigente; el payload puede incluir `utmSource`,
-`utmMedium`, `utmCampaign` y `gclid` saneados, pero el backend actual no
-almacena `gclid`. La página advierte no incluir información sensible o
-confidencial en los campos.
+versión del consentimiento. El payload de registro transmite UTM saneadas
+(`utmSource`, `utmMedium`, `utmCampaign`) cuando conforman una atribución válida;
+no incluye `gclid`. La captura analítica de UTM/GCLID requiere disponibilidad
+analítica, `attribution.enabled`, consentimiento analítico vigente y DNT
+inactivo; al rechazar o revocar se borra la atribución guardada. El perfil
+productivo actual mantiene `attribution.enabled=false`, por lo que esa captura
+permanece deshabilitada. GCLID no se envía a Apps Script ni se almacena en
+Sheets. La página advierte no incluir información sensible o confidencial en
+los campos.
 
 El enlace posterior a WhatsApp lleva un saludo genérico y no añade el ID de
 registro ni los campos del formulario. La persona decide qué escribir y si lo
