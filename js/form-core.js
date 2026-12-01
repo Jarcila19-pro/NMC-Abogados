@@ -20,12 +20,10 @@
     laboral: "Laboral",
   });
   var ATTRIBUTION_VALUE_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
-  var GCLID_PATTERN = /^[A-Za-z0-9_-]+$/;
   var ATTRIBUTION_LIMITS = Object.freeze({
     source: 80,
     medium: 80,
     campaign: 120,
-    gclid: 200,
   });
 
   function stripControl(value) {
@@ -124,15 +122,6 @@
       : "";
   }
 
-  function normalizedGclid(value) {
-    var text = String(value || "").trim();
-    return text &&
-      text.length <= ATTRIBUTION_LIMITS.gclid &&
-      GCLID_PATTERN.test(text)
-      ? text
-      : "";
-  }
-
   function normalizeAttribution(utm) {
     var source = normalizedUtmValue(utm && utm.source, ATTRIBUTION_LIMITS.source);
     var medium = normalizedUtmValue(utm && utm.medium, ATTRIBUTION_LIMITS.medium);
@@ -140,14 +129,12 @@
       utm && utm.campaign,
       ATTRIBUTION_LIMITS.campaign,
     );
-    var gclid = normalizedGclid(utm && utm.gclid);
     var normalized = {};
     if (source && medium && campaign) {
       normalized.source = source;
       normalized.medium = medium;
       normalized.campaign = campaign;
     }
-    if (gclid) normalized.gclid = gclid;
     return normalized;
   }
 
@@ -262,9 +249,6 @@
       website: String(extra.website || "").slice(0, 200),
       claveIdempotencia: String(extra.key || ""),
     };
-    /* El gclid solo viaja cuando existe y es válido; el backend actual lo
-       ignora, pero el contrato queda preparado para una migración revisada. */
-    if (attribution.gclid) payload.gclid = attribution.gclid;
     return payload;
   }
 

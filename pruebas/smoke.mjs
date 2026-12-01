@@ -53,6 +53,15 @@ try {
   await browser.goto(BASE);
 
   check("Título de la página", (await browser.evaluate("document.title")).startsWith("NMC Abogados"));
+  const defaultAreaNote = await browser.evaluate(`(() => {
+    const note = document.querySelector('#cf-form-area');
+    return { hidden: note.hidden, display: getComputedStyle(note).display };
+  })()`);
+  check(
+    "El indicador de área permanece oculto sin área permitida",
+    defaultAreaNote.hidden && defaultAreaNote.display === "none",
+    JSON.stringify(defaultAreaNote),
+  );
   check("Una sola etiqueta H1", (await browser.evaluate("document.querySelectorAll('h1').length")) === 1);
   check("Sección FAQ visible", (await browser.evaluate("!!document.querySelector('#faq')")));
   check("Cuatro preguntas frecuentes", (await browser.evaluate("document.querySelectorAll('#faq details').length")) === 4);
@@ -171,6 +180,7 @@ try {
       value: document.querySelector('#cf-servicio').value,
       note: note.textContent.trim(),
       hidden: note.hidden,
+      display: getComputedStyle(note).display,
       area: document.querySelector('#contact').dataset.area,
     };
   })()`);
@@ -179,6 +189,7 @@ try {
     familyEntry.value === "Familia" &&
       !familyEntry.hidden &&
       familyEntry.note.includes("Familia") &&
+      familyEntry.display !== "none" &&
       familyEntry.area === "familia",
     JSON.stringify(familyEntry),
   );
@@ -191,6 +202,7 @@ try {
       value: document.querySelector('#cf-servicio').value,
       note: note.textContent.trim(),
       hidden: note.hidden,
+      display: getComputedStyle(note).display,
       area: document.querySelector('#contact').dataset.area,
     };
   })()`);
@@ -199,6 +211,7 @@ try {
     laborEntry.value === "Laboral" &&
       !laborEntry.hidden &&
       laborEntry.note.includes("Laboral") &&
+      laborEntry.display !== "none" &&
       laborEntry.area === "laboral",
     JSON.stringify(laborEntry),
   );
@@ -208,11 +221,12 @@ try {
   const invalidArea = await browser.evaluate(`(() => ({
     value: document.querySelector('#cf-servicio').value,
     hidden: document.querySelector('#cf-form-area').hidden,
+    display: getComputedStyle(document.querySelector('#cf-form-area')).display,
     area: document.querySelector('#contact').dataset.area || "",
   }))()`);
   check(
     "Un área no permitida no preselecciona ni inventa medición",
-    invalidArea.value === "" && invalidArea.hidden && invalidArea.area === "",
+    invalidArea.value === "" && invalidArea.hidden && invalidArea.display === "none" && invalidArea.area === "",
     JSON.stringify(invalidArea),
   );
 

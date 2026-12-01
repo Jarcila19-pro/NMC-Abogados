@@ -345,6 +345,9 @@ main:focus {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.cf-form-area[hidden] {
+  display: none;
+}
 .cf-field-label {
   color: #4a3f2f;
   font-size: 0.86rem;

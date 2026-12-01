@@ -350,7 +350,7 @@ try {
   await browser.evaluate(`document.querySelector(".cf-btn").click()`);
   await waitForStatus("Solicitud registrada");
   const attributionPayload = receivedPayloads.filter((entry) => entry.url === "/ok").slice(attributionStart)[0]?.payload;
-  check("El payload de registro incluye solo UTM saneadas y gclid permitido", attributionPayload?.utmSource === "google" && attributionPayload?.utmMedium === "cpc" && attributionPayload?.utmCampaign === "search_familia" && attributionPayload?.gclid === "Qa-Test_01");
+  check("El payload de registro incluye solo UTM saneadas y omite gclid", attributionPayload?.utmSource === "google" && attributionPayload?.utmMedium === "cpc" && attributionPayload?.utmCampaign === "search_familia" && !Object.hasOwn(attributionPayload || {}, "gclid"));
   check("La atribución no añade parámetros de página, referrer ni relato", !!attributionPayload && !["pagina", "referrer", "utmTerm", "utmContent", "mensaje"].some((key) => Object.hasOwn(attributionPayload, key)));
 
   // 4. Las cinco áreas viajan como valores compatibles con el backend.

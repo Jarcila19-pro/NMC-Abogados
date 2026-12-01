@@ -199,7 +199,7 @@ test("URL de WhatsApp contiene solo un saludo genérico", () => {
   }
 });
 
-test("el payload omite cualquier mensaje libre y conserva solo atribución operativa", () => {
+test("el payload omite el mensaje libre y gclid y conserva solo UTM operativas", () => {
   const payload = core.buildPayload({ ...base, mensaje: "RELATO LEGAL PRIVADO" }, {
     consentVersion: "v1",
     idioma: "es-CO",
@@ -212,7 +212,7 @@ test("el payload omite cualquier mensaje libre y conserva solo atribución opera
   assert.equal(payload.utmSource, "google");
   assert.equal(payload.utmMedium, "cpc");
   assert.equal(payload.utmCampaign, "search");
-  assert.equal(payload.gclid, "abc");
+  assert.equal(Object.hasOwn(payload, "gclid"), false);
   assert.equal(payload.claveIdempotencia, "nmc-1");
   assert.equal(payload.website, "");
   assert.ok(!Object.hasOwn(payload, "mensaje"), "el mensaje libre no debe registrarse");
@@ -237,9 +237,9 @@ test("el payload neutraliza atribución inesperada, maliciosa o vacía", () => {
   }
 });
 
-test("un gclid inválido se descarta sin perder la UTM válida", () => {
+test("gclid no se incluye en el payload aunque la UTM sea válida", () => {
   const payload = core.buildPayload(base, {
-    utm: { source: "google", medium: "cpc", campaign: "search", gclid: "bad.id" },
+    utm: { source: "google", medium: "cpc", campaign: "search", gclid: "Qa-Test_01" },
   });
   assert.equal(payload.utmSource, "google");
   assert.equal(payload.utmMedium, "cpc");
@@ -247,10 +247,10 @@ test("un gclid inválido se descarta sin perder la UTM válida", () => {
   assert.equal(Object.hasOwn(payload, "gclid"), false);
 });
 
-test("gclid válido sin UTM completa se conserva como atribución de anuncios", () => {
+test("gclid no se incluye en el payload sin UTM completa", () => {
   const payload = core.buildPayload(base, { utm: { gclid: "Qa-Test_01" } });
   assert.equal(payload.utmSource, "");
-  assert.equal(payload.gclid, "Qa-Test_01");
+  assert.equal(Object.hasOwn(payload, "gclid"), false);
 });
 
 test("las rutas ?area= se traducen al contrato de áreas sin duplicar formularios", () => {
