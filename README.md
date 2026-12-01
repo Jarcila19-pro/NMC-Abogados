@@ -57,12 +57,12 @@ la versión activa o que las Script Properties y la hoja estén configuradas.
 
 Un Pull Request hacia `main` ejecuta pruebas unitarias y compila el perfil
 `safe`; ese evento no publica. El workflow también admite ejecución manual en
-`main`, con `confirm_publication=true` y perfil `safe` o `production`. **Ambos
-perfiles manuales llegan al job de despliegue si se confirma la publicación**:
-`safe` publica un artefacto sin registro habilitado y no es una validación sin
-efectos. Usa `production` únicamente con autorización y configuración
-verificadas. No se ha comprobado aquí la fuente configurada en GitHub Pages, el
-estado HTTPS ni el DNS del dominio.
+`main`, con `confirm_publication=true` y perfil `safe` o `production`. Ambos
+perfiles pueden construir y subir su artefacto al run, pero el job `deploy`
+requiere además `profile=production`; el perfil `safe` no publica el sitio.
+Usa `production` únicamente con autorización y configuración verificadas. No
+se ha comprobado aquí la fuente configurada en GitHub Pages, el estado HTTPS
+ni el DNS del dominio.
 
 No ejecutar un despliegue como parte de una revisión documental. Antes de una
 publicación autorizada, sigue el procedimiento en

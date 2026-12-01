@@ -334,6 +334,20 @@ main:focus {
   font-size: 0.9rem;
   line-height: 1.6;
 }
+.cf-form-area {
+  display: inline-block;
+  margin-top: 12px !important;
+  padding: 5px 12px;
+  border: 1px solid rgba(184, 137, 42, 0.35);
+  color: #6b4d13 !important;
+  font-family: "Tenor Sans", serif;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cf-form-area[hidden] {
+  display: none;
+}
 .cf-field-label {
   color: #4a3f2f;
   font-size: 0.86rem;
@@ -2317,6 +2331,33 @@ nav.solid {
 }
 .svc-card:hover .svc-card-tag::before {
   transform: scaleX(1);
+}
+.svc-card-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  color: var(--gx);
+  font-family: "Tenor Sans", serif;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(184, 137, 42, 0.35);
+  padding-bottom: 4px;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+.svc-card-cta:hover {
+  color: var(--paper);
+  border-color: var(--paper);
+}
+.svc-card-cta span {
+  transition: transform 0.2s ease;
+}
+.svc-card-cta:hover span {
+  transform: translateX(3px);
 }
 
 /* ── RESPONSIVE ── */

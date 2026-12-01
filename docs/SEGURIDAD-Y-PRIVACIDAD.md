@@ -35,8 +35,15 @@ contra acceso local no autorizado.
 correo, área y casilla de consentimiento. No contiene un campo de relato. El
 payload de referencia no incluye historia libre; el backend local escribe los
 campos de contacto, área, estado, fuente fija opcional, clave de idempotencia y
-versión del consentimiento. La página advierte no incluir información sensible
-o confidencial en los campos.
+versión del consentimiento. El payload de registro transmite UTM saneadas
+(`utmSource`, `utmMedium`, `utmCampaign`) cuando conforman una atribución válida;
+no incluye `gclid`. La captura analítica de UTM/GCLID requiere disponibilidad
+analítica, `attribution.enabled`, consentimiento analítico vigente y DNT
+inactivo; al rechazar o revocar se borra la atribución guardada. El perfil
+productivo actual mantiene `attribution.enabled=false`, por lo que esa captura
+permanece deshabilitada. GCLID no se envía a Apps Script ni se almacena en
+Sheets. La página advierte no incluir información sensible o confidencial en
+los campos.
 
 El enlace posterior a WhatsApp lleva un saludo genérico y no añade el ID de
 registro ni los campos del formulario. La persona decide qué escribir y si lo
@@ -70,7 +77,12 @@ legales aplicables.
   exige respuesta JSON legible y un ID válido antes de confirmar.
 - Timeout cliente configurado en 12 segundos por defecto, que cubre la espera
   de respuesta y lectura. Un timeout no prueba que el servidor no haya escrito;
-  la clave idempotente sirve para consultar de nuevo en el mismo intento.
+  la clave idempotente sirve para consultar de nuevo en el mismo intento. La
+  huella no incluye UTM/GCLID ni otros metadatos variables. Los intentos
+  inciertos no caducan automáticamente: datos distintos bloquean un nuevo envío
+  hasta restaurar exactamente los datos originales. Si la persona no los
+  recuerda, debe contactar al despacho antes de enviar otra solicitud. Borrar
+  el almacenamiento de sesión elimina la protección disponible en el cliente.
 - La configuración base y el perfil `safe` mantienen registro, analítica y
   atribución desactivados. El perfil `production` incluye la disponibilidad e
   ID de GA4, pero el tag permanece bloqueado hasta la aceptación analítica
@@ -89,7 +101,10 @@ redirecciones, CORS, escritura o comportamiento de Google en producción.
   impiden abuso, spam ni agotamiento de cuotas de Google.
 - Una respuesta puede perderse después de la escritura; el usuario puede ver
   estado incierto. La clave guardada en `sessionStorage` solo ayuda mientras
-  ese estado del navegador esté disponible.
+  ese estado del navegador esté disponible. Si los datos no coinciden, el
+  formulario bloquea otro POST y ofrece restaurar los datos o contactar al
+  despacho; no elimina automáticamente claves antiguas ni genera una clave
+  nueva para una fila posiblemente ya guardada.
 - Apps Script puede redirigir la respuesta y la política CORS efectiva depende
   del servicio. No se verificó la lectura JSON desde un navegador contra un
   deployment real.

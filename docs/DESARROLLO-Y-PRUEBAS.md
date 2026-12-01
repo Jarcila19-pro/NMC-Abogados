@@ -83,7 +83,9 @@ emisión de analítica por un mock y usa únicamente endpoints locales:
 Estas pruebas son locales/simuladas. No sustituyen pruebas autorizadas de
 integración con Apps Script, Sheets, CORS o la web publicada. No configures un
 endpoint real en `config-qa.local.js` ni uses datos de clientes en el harness.
-No se ejecutaron pruebas de navegador durante esta consolidación.
+El harness del formulario cubre intentos antiguos, bloquea un nuevo envío con
+datos distintos y verifica que restaurar los datos reutiliza la misma clave
+idempotente.
 
 ## Criterios de validación
 

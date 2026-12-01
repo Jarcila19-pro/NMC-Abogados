@@ -68,7 +68,12 @@ no se obtiene de ese archivo. El builder no lo incluye en el artefacto.
 7. Ante un resultado incierto, el cliente conserva el intento y reintenta con
    la misma clave en la sesión. Un timeout puede ocurrir después de que Sheets
    haya guardado la fila; el reintento idempotente permite recuperar el mismo
-   ID mientras se conserve la clave.
+   ID mientras se conserve la clave. Los intentos inciertos no caducan
+   automáticamente: si los datos actuales no coinciden con un intento pendiente,
+   el formulario bloquea el envío y permite restaurar los datos para reutilizar
+   la misma clave. Si la persona no recuerda esos datos, se le indica contactar
+   al despacho antes de enviar otra solicitud; no se ofrece descartar la clave
+   porque pudo corresponder a una fila ya guardada.
 
 ## Contrato cliente-servidor
 
@@ -130,20 +135,49 @@ Los eventos propios son:
 
 - `page_view`: se emite manualmente una sola vez, después de que la etiqueta
   haya cargado y se compruebe que el consentimiento analítico sigue vigente.
-  `page_location` se limita al origen más `/` y `page_referrer` permanece vacío.
+  `page_location` usa la ruta real y conserva solo parámetros admitidos
+  (`area` y, con `attribution.enabled`, `utm_source`, `utm_medium`,
+  `utm_campaign` y `gclid`); cualquier otro parámetro se descarta.
+  `page_referrer` permanece vacío.
 - `whatsapp_click`: corresponde a un clic válido en un enlace HTTPS de
   WhatsApp cuyo host es `wa.me`.
 - `consulta_enviada`: se emite únicamente tras la confirmación exitosa del
   backend, incluida una recuperación confirmada.
 
-Los eventos no incluyen datos personales ni información jurídica. Tampoco se
-envían URL con parámetros, contenido del formulario ni identificadores de
-consulta. Un token opaco local, guardado junto con la clave idempotente y una
-marca de sesión, deduplica la conversión incluso tras recuperación/recarga.
-Los ajustes de medición mejorada de GA4 deben revisarse por separado antes de
-publicar. La implementación local no demuestra que GA4 esté desplegado ni
-recibiendo datos. Un clic en WhatsApp no equivale a consulta ni cita;
-`appointment_confirmed` no está implementado.
+Los eventos no incluyen datos personales, información jurídica ni
+identificadores de consulta. La atribución de campaña (`utm_*` y `gclid`) solo
+se guarda en `sessionStorage` cuando existe disponibilidad técnica,
+`attribution.enabled`, consentimiento analítico vigente y DNT inactivo; al
+rechazar o revocar se borra. El payload del registro transmite UTM saneadas
+(`utmSource`, `utmMedium`, `utmCampaign`) cuando conforman una atribución válida;
+no incluye `gclid`. GCLID solo puede formar parte de la captura analítica cuando
+se cumplen esas compuertas; no se envía al registro ni el backend de referencia
+la persiste en Sheets. El backend solo persiste la combinación fija
+`google/cpc/search` en `Fuente`; por tanto, no hay atribución de clic de Ads
+persistida en el backend ni medición server-side de conversiones. Un token
+opaco local, guardado junto con la clave idempotente y una marca de sesión,
+deduplica la conversión incluso tras recuperación/recarga; también se deduplica
+por la referencia `NMC-…` confirmada. Los ajustes de medición mejorada de GA4
+deben revisarse por separado antes de publicar. La implementación local no
+demuestra que GA4 esté desplegado ni recibiendo datos. Un clic en WhatsApp no
+equivale a consulta ni cita; `appointment_confirmed` no está implementado.
+
+La configuración base y el perfil `safe` no habilitan endpoint de registro,
+disponibilidad de GA4 ni atribución. Por tanto, un artefacto creado con esos
+valores no puede emitir `consulta_enviada` ni medir conversiones desde el sitio.
+Con perfil productivo, el evento importado en Google Ads solo podría medirse
+después de una confirmación real del backend y consentimiento analítico; esta
+implementación no añade una etiqueta directa de Ads. No se verificaron los
+ajustes externos de GA4/Ads. Activar el perfil productivo requiere aprobación y
+verificación operativa independiente. El builder actual mantiene
+`attribution.enabled=false` también en el perfil productivo, por lo que la
+captura analítica de UTM/GCLID permanece deshabilitada con ese perfil.
+
+La huella local de idempotencia se calcula solo con los datos normalizados de
+la consulta; UTM/GCLID y otros metadatos variables no cambian la clave de un
+reintento. Esto permite recuperar un intento incierto aunque cambie la
+atribución disponible, sin almacenar los datos personales del formulario en
+`sessionStorage`.
 
 ## Artefacto público
 

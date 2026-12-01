@@ -164,7 +164,7 @@
         <li><a href="#contact">Contacto</a></li>
       </ul>
       <div class="nav-right">
-        <a href="#cf-whatsapp-form" class="nav-cta"
+        <a href="#contact" class="nav-cta"
           >Solicitar contacto</a
         >
         <button class="hamburger" aria-label="Menú" aria-expanded="false" aria-controls="mobile-menu">
@@ -184,7 +184,7 @@
         <li><a href="#academic">Formación</a></li>
         <li><a href="#contact">Contacto</a></li>
       </ul>
-      <a href="#cf-whatsapp-form" class="mobile-cta">Solicitar contacto</a>
+      <a href="#contact" class="mobile-cta">Solicitar contacto</a>
     </div>
     <div class="mobile-overlay"></div>
 
@@ -207,12 +207,7 @@
           Acompaño a personas, comerciantes y empresarios en sus decisiones legales con un enfoque cercano, preventivo y comprometido con cada historia.
         </p>
         <div class="hero-actions hero-entrance">
-          <a
-            href="https://wa.me/573146153979"
-            class="hero-cta hero-cta-primary"
-            target="_blank"
-            rel="noopener"
-          >
+          <a href="#contact" class="hero-cta hero-cta-primary">
             <span>SOLICITAR ASESORÍA</span>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
               <path d="M5 12h14m-6-6 6 6-6 6" />
@@ -511,6 +506,9 @@
               <span class="svc-card-tag">Alimentos</span>
               <span class="svc-card-tag">Sucesiones</span>
             </div>
+            <a class="svc-card-cta" href="?area=familia#contact">
+              Consultar por Familia <span aria-hidden="true">→</span>
+            </a>
           </div>
         </div>
 
@@ -530,6 +528,9 @@
               <span class="svc-card-tag">Pensiones</span>
               <span class="svc-card-tag">Liquidaciones</span>
             </div>
+            <a class="svc-card-cta" href="?area=laboral#contact">
+              Consultar por Laboral <span aria-hidden="true">→</span>
+            </a>
           </div>
         </div>
       </div>
@@ -720,6 +721,7 @@
               <span class="cf-form-eyebrow">SOLICITUD DE ASESORÍA</span>
               <h3>Cuéntanos cómo podemos ayudarte</h3>
               <p>Completa los campos obligatorios para dar seguimiento a tu solicitud.</p>
+              <p class="cf-form-area" id="cf-form-area" hidden></p>
             </div>
             <div class="cf-form-group cf-field cf-field-name">
               <label class="cf-field-label" for="cf-nombre">Tu nombre</label>
@@ -727,7 +729,7 @@
             </div>
             <div class="cf-form-group cf-field cf-field-phone">
               <label class="cf-field-label" for="cf-telefono">Tu teléfono</label>
-              <input type="tel" id="cf-telefono" name="telefono" inputmode="tel" pattern="[+]?[0-9][0-9\s\-]{5,19}" maxlength="20" autocomplete="tel" required />
+              <input type="tel" id="cf-telefono" name="telefono" inputmode="tel" pattern="\+?[0-9](?:[\s\x28\x29.\x2d]*[0-9]){6,14}" maxlength="20" autocomplete="tel" required />
             </div>
             <div class="cf-form-group cf-field cf-field-email cf-field-full">
               <label class="cf-field-label" for="cf-email">Tu email</label>
